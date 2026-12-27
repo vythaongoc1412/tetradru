@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Тетра́дь — Sổ tay tiếng Nga</title>
+<script>try{if(localStorage.getItem("ru-vi-theme")==="dark")document.documentElement.dataset.ui="dark"}catch(e){}</script>
+<meta name="claude:search" content="Ứng dụng học tiếng Nga cho người Việt: flashcard từ vựng có trọng âm và phát âm, mục ngữ pháp (6 cách, danh từ, tính từ, động từ, đại từ), và 100 câu luyện tập theo chủ điểm. Tiến độ được lưu trên trình duyệt.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;600&display=swap">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>window.react=window.React;</script>
+<script src="https://cdn.jsdelivr.net/npm/lucide-react@0.383.0/dist/umd/lucide-react.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.26.4/babel.min.js"></script>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#F7F3EA;--card:#FFFDF8;--ink:#231F20;--mute:#6B6258;--line:#E2D9C8;--blue:#A63429;--on:#FFFDF8;--red:#A63429;--ok:#2F5D50;--tint:#F6E7E1}
+:root{color-scheme:light}
+:root[data-ui="dark"]{color-scheme:dark;--bg:#1A1714;--card:#24201C;--ink:#F2ECE1;--mute:#B5ABA0;--line:#3A332C;--blue:#D96B5E;--on:#1A1714;--red:#D96B5E;--ok:#5E9E8B;--tint:#35231F}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Noto Sans',system-ui,sans-serif;line-height:1.6;overflow-wrap:break-word}
+.ru{font-family:Georgia,'Noto Serif',serif;line-height:1.55}
+.mute{color:var(--mute)}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 3px rgba(60,45,20,.07)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--card);touch-action:manipulation}
+.btn.sel{background:var(--tint);border-color:var(--blue);color:var(--blue);font-weight:700}
+.btn.on{background:var(--blue);color:var(--on);border-color:var(--blue);font-weight:600}
+.btn.slow{color:var(--ok)}
+.tight .btn{padding:6px;gap:3px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+.tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--mute)}
+.tab[aria-current="page"]{color:var(--blue);border-bottom-color:var(--blue);font-weight:700}
+.word{font-size:clamp(2.25rem,10.5vw,3.5rem);line-height:1.6;max-width:100%}
+.bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar>div{height:100%;background:var(--ok)}
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:24px">Đang tải ứng dụng… Nếu chờ lâu, hãy kiểm tra mạng rồi tải lại trang (hoặc mở bằng Chrome).</p></div>
+<script>window.addEventListener("error",function(){var r=document.getElementById("root");if(r&&!r.querySelector("main"))r.innerHTML='<p style="padding:24px">Không tải được ứng dụng. Hãy kiểm tra mạng rồi mở lại bằng Chrome.</p>'},true);</script>
+<script type="text/babel" data-presets="react">
+const {useState,useEffect}=React;
+const {Volume2,Snail,RotateCcw,Check,Flame,Layers,Table2,PencilLine,Flag,Moon,Sun,Database,Download,Upload,Mic,Square,Play,X}=LucideReact;
+const KEY="ru-vi-progress-v1";
+const DAY=864e5;
+// thẻ "đã thuộc" từ dữ liệu cũ chưa có lịch ôn: tạo lịch 1 ngày, giữ nguyên tiến độ
+const load=()=>{try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&Array.isArray(d.learned)){
+ const srs={...(d.srs||{})};d.learned.forEach(i=>{if(!srs[i])srs[i]={interval:1,ease:2.5,reps:1,dueAt:Date.now()+DAY}});
+ return{...d,srs}}}catch(e){}return{learned:[],srs:{},reviews:0,streak:0,last:""}};
+const isDue=(data,i)=>!data.srs[i]||data.srs[i].dueAt<=Date.now();
+const GRADES=[["forgot","Quên","var(--red)"],["hard","Khó","var(--mute)"],["good","Tốt","var(--ink)"],["easy","Dễ","var(--ok)"]];
+function schedule(card,grade){
+ let {interval=0,ease=2.5,reps=0}=card||{};
+ const good=reps===0?1:reps===1?3:Math.round(interval*ease);
+ if(grade==="forgot"){interval=0;reps=0}
+ else{
+  if(grade==="hard"){interval=Math.max(1,Math.round(interval*1.2));ease=Math.max(1.3,ease-0.15)}
+  else if(grade==="good")interval=good;
+  else{interval=Math.max(good,reps===0?4:Math.round(interval*ease*1.3));ease=ease+0.15}
+  reps++;
+ }
+ return{interval,ease:Math.round(ease*100)/100,reps,dueAt:Date.now()+interval*DAY};
+}
+const save=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
+const day=(back=0)=>{const d=new Date();d.setDate(d.getDate()-back);return d.toLocaleDateString("sv")};
+
+const TOPICS=["Giao tiếp hằng ngày","Trường học & công việc","Đi lại & mua sắm","Ăn uống & quán cà phê","Thời gian & Sinh hoạt hằng ngày","Gia đình & Bạn bè","Thời tiết & Bốn mùa","Đi lại & Phương tiện"];
+// [chủ đề, từ, loại từ, nghĩa, cách đọc, ví dụ Nga, ví dụ Việt]
+const CARDS=[
+[0,"приве́т","thán từ","xin chào (thân mật)","Trọng âm ở ве́; и không nhấn đọc ngắn và nhẹ.","Приве́т! Как дела́?","Chào! Bạn khỏe không?"],
+[0,"спаси́бо","thán từ","cảm ơn","а đọc ngắn; о cuối đọc yếu, gần «ơ».","Спаси́бо за по́мощь!","Cảm ơn bạn đã giúp!"],
+[0,"пожа́луйста","tiểu từ","làm ơn; không có gì","о đầu đọc gần а; cả từ thường đọc lướt là [пажа́луста].","Да́йте, пожа́луйста, во́ду.","Làm ơn cho tôi nước."],
+[0,"хорошо́","trạng từ","tốt, ổn","Chỉ о cuối đọc rõ «ô»; hai о trước đọc yếu: [хəрашо́].","У меня́ всё хорошо́.","Tôi mọi thứ đều ổn."],
+[0,"до свида́ния","cụm từ","tạm biệt","до đọc liền, gần «да»: [дасвида́нья].","До свида́ния, до за́втра!","Tạm biệt, hẹn mai gặp!"],
+[1,"университе́т","danh từ, giống đực","trường đại học","и, е trước trọng âm đọc ngắn, gần «i».","Мой брат у́чится в университе́те.","Anh trai tôi học ở đại học."],
+[1,"студе́нт","danh từ, giống đực","sinh viên (nam)","у không nhấn vẫn là «u», chỉ ngắn hơn.","Он хоро́ший студе́нт.","Anh ấy là sinh viên giỏi."],
+[1,"рабо́та","danh từ, giống cái","công việc","а sau trọng âm đọc yếu, gần «ơ».","Моя́ рабо́та о́чень интере́сная.","Công việc của tôi rất thú vị."],
+[1,"учи́тель","danh từ, giống đực","giáo viên","е sau trọng âm đọc yếu, gần «i»; ль là л mềm.","Наш учи́тель говори́т ме́дленно.","Thầy của chúng tôi nói chậm."],
+[1,"кни́га","danh từ, giống cái","quyển sách","а cuối đọc yếu: [кни́гə].","Э́то интере́сная кни́га.","Đây là một quyển sách hay."],
+[2,"магази́н","danh từ, giống đực","cửa hàng","Hai а: а ngay trước trọng âm rõ hơn а đầu.","Магази́н рабо́тает до ве́чера.","Cửa hàng mở đến tối."],
+[2,"метро́","danh từ, giống trung","tàu điện ngầm","е không nhấn đọc gần «i»: [митро́].","Где ста́нция метро́?","Ga tàu điện ngầm ở đâu?"],
+[2,"биле́т","danh từ, giống đực","vé","и đọc ngắn; trọng âm ở ле́.","Мне ну́жен оди́н биле́т.","Tôi cần một vé."],
+[2,"ско́лько","từ để hỏi","bao nhiêu","о cuối đọc yếu, gần «ơ».","Ско́лько э́то сто́ит?","Cái này giá bao nhiêu?"],
+[2,"дорого́й","tính từ","đắt; thân mến","Hai о đầu đọc yếu: [дəраго́й].","Э́то сли́шком дорого́й телефо́н.","Đây là chiếc điện thoại quá đắt."],
+[3,"кафе́","danh từ, giống trung","quán cà phê","а đọc ngắn; ф cứng, đọc gần [кафэ́].","Мы сиди́м в ма́леньком кафе́.","Chúng tôi ngồi trong một quán cà phê nhỏ."],
+[3,"ко́фе","danh từ, giống đực","cà phê","о đọc rõ; е cuối đọc yếu.","Оди́н чёрный ко́фе, пожа́луйста.","Cho tôi một cà phê đen."],
+[3,"вода́","danh từ, giống cái","nước","о đọc như а: [вада́].","Мо́жно стака́н воды́?","Cho tôi xin cốc nước được không?"],
+[3,"молоко́","danh từ, giống trung","sữa","Chỉ о cuối đọc «ô»: [мəлако́].","Я пью ко́фе с молоко́м.","Tôi uống cà phê sữa."],
+[3,"са́хар","danh từ, giống đực","đường","а thứ hai đọc yếu: [са́хəр].","Мне чай без са́хара, пожа́луйста.","Cho tôi trà không đường."],
+[3,"меню́","danh từ, giống trung","thực đơn","е không nhấn đọc gần «i».","Принеси́те, пожа́луйста, меню́.","Làm ơn mang thực đơn cho tôi."],
+[3,"официа́нт","danh từ, giống đực","người phục vụ","о đầu đọc gần а; ци đọc như [цы].","Официа́нт принёс наш зака́з.","Phục vụ đã mang món chúng tôi gọi."],
+[3,"за́втрак","danh từ, giống đực","bữa sáng","в trước т đọc như ф: [за́фтрак].","Что у вас на за́втрак?","Bữa sáng ở đây có gì?"],
+[3,"обе́д","danh từ, giống đực","bữa trưa","о đọc gần а, д cuối đọc như т: [абе́т].","Обе́д начина́ется в двена́дцать.","Bữa trưa bắt đầu lúc 12 giờ."],
+[3,"у́жин","danh từ, giống đực","bữa tối","и sau ж đọc như ы: [у́жын].","Что пригото́вить на у́жин?","Bữa tối nấu món gì?"],
+[3,"сала́т","danh từ, giống đực","món salad","а đầu đọc ngắn hơn а có trọng âm.","Я возьму́ сала́т с помидо́рами.","Tôi lấy salad cà chua."],
+[3,"бутербро́д","danh từ, giống đực","bánh mì kẹp (lát)","те đọc cứng [тэ]; д cuối đọc như т.","Бутербро́д с сы́ром сто́ит недо́рого.","Bánh mì phô mai giá không đắt."],
+[3,"пиро́жное","danh từ, giống trung","bánh ngọt nhỏ","и đọc ngắn; đuôi -ое đọc yếu: [пиро́жнəйə].","На десе́рт я хочу́ пиро́жное.","Tráng miệng tôi muốn ăn bánh ngọt."],
+[3,"вку́сно","trạng từ","ngon","в trước к đọc như ф; о cuối đọc yếu.","Здесь о́чень вку́сно!","Ở đây đồ ăn rất ngon!"],
+[3,"счёт","danh từ, giống đực","hóa đơn","сч đọc như щ: [щёт].","Принеси́те счёт, пожа́луйста.","Làm ơn tính tiền."],
+[4, "у́тро", "danh từ, giống trung", "buổi sáng", "о cuối đọc nhẹ.", "У́тром я пью ко́фе.", "Buổi sáng tôi uống cà phê."],
+[4, "день", "danh từ, giống đực", "ban ngày, ngày", "Dấu mềm ь làm mềm н.", "Сего́дня тёплый день.", "Hôm nay là một ngày ấm áp."],
+[4, "ве́чер", "danh từ, giống đực", "buổi tối", "е thứ hai không nhấn đọc nhẹ.", "Ве́чером мы отдыха́ем до́ма.", "Buổi tối chúng tôi nghỉ ngơi ở nhà."],
+[4, "ночь", "danh từ, giống cái", "ban đêm", "о có trọng âm, ч luôn mềm.", "Но́чью на у́лице ти́хо.", "Ban đêm ngoài đường yên tĩnh."],
+[4, "сего́дня", "trạng từ", "hôm nay", "Chữ г ở đây đọc thành v: [сево́дня].", "Сего́дня у меня́ уро́к.", "Hôm nay tôi có tiết học."],
+[4, "за́втра", "trạng từ", "ngày mai", "а cuối không nhấn đọc ngắn.", "За́втра мы пойдём в парк.", "Ngày mai chúng tôi sẽ đi công viên."],
+[4, "вчера́", "trạng từ", "hôm qua", "Trọng âm ở cuối -ра́.", "Вчера́ шёл дождь.", "Hôm qua trời mưa."],
+[4, "сейча́с", "trạng từ", "bây giờ, ngay lúc này", "е không nhấn đọc nhẹ gần и.", "Сейча́с во́семь часо́в.", "Bây giờ là tám giờ."],
+[4, "ра́но", "trạng từ", "sớm", "о cuối không nhấn đọc gần а.", "Я встаю́ о́чень ра́но.", "Tôi dậy rất sớm."],
+[4, "по́здно", "trạng từ", "muộn, trễ", "Chữ д câm, đọc gần như [по́зно].", "Не ложи́сь сли́шком по́здно.", "Đừng đi ngủ quá muộn."],
+[4, "просыпа́ться", "động từ, НСВ", "thức dậy", "о không nhấn đọc gần а.", "Он просыпа́ется в семь часо́в.", "Anh ấy thức dậy lúc bảy giờ."],
+[4, "за́втракать", "động từ, НСВ", "ăn sáng", "Trọng âm giữ ở âm đầu за́в-.", "Мы за́втракаем вме́сте.", "Chúng tôi ăn sáng cùng nhau."],
+[4, "обе́дать", "động từ, НСВ", "ăn trưa", "о đầu không nhấn đọc gần а.", "Я обе́даю в час дня.", "Tôi ăn trưa lúc một giờ chiều."],
+[4, "у́жинать", "động từ, НСВ", "ăn tối", "Trọng âm ở đầu у́-, а cuối đọc nhẹ.", "Семья́ у́жинает в во́семь.", "Gia đình ăn tối lúc tám giờ."],
+[4, "отдыха́ть", "động từ, НСВ", "nghỉ ngơi", "о đầu không nhấn đọc gần а.", "В суббо́ту я отдыха́ю.", "Vào thứ Bảy tôi nghỉ ngơi."],
+[5, "семья́", "danh từ, giống cái", "gia đình", "е không nhấn đọc nhẹ.", "У меня́ больша́я семья́.", "Tôi có một gia đình lớn."],
+[5, "ма́ма", "danh từ, giống cái", "mẹ", "а cuối không nhấn đọc ngắn.", "Ма́ма гото́вит у́жин.", "Mẹ đang nấu bữa tối."],
+[5, "па́па", "danh từ, giống đực", "bố", "Đuôi -а nhưng là giống đực.", "Мой па́па рабо́тает врачо́м.", "Bố tôi làm bác sĩ."],
+[5, "роди́тели", "danh từ, số nhiều", "bố mẹ, phụ huynh", "о không nhấn đọc gần а.", "Роди́тели живу́т в Хано́е.", "Bố mẹ sống ở Hà Nội."],
+[5, "брат", "danh từ, giống đực", "anh trai, em trai", "Một âm tiết, đọc rõ.", "Ста́рший брат у́чится в университе́те.", "Anh trai học đại học."],
+[5, "сестра́", "danh từ, giống cái", "chị gái, em gái", "е không nhấn đọc nhẹ gần и.", "Моя́ мла́дшая сестра́ лю́бит му́зыку.", "Em gái tôi thích âm nhạc."],
+[5, "ба́бушка", "danh từ, giống cái", "bà", "Trọng âm ở âm đầu ба́-.", "Ба́бушка печёт вку́сный пиро́г.", "Bà nướng bánh ngon."],
+[5, "де́душка", "danh từ, giống đực", "ông", "Đuôi -а nhưng là giống đực.", "Де́душка чита́ет газе́ту.", "Ông đang đọc báo."],
+[5, "друг", "danh từ, giống đực", "bạn thân (nam)", "г cuối đọc gần thành к.", "Э́то мой лу́чший друг.", "Đây là bạn thân nhất của tôi."],
+[5, "подру́га", "danh từ, giống cái", "bạn thân (nữ)", "о không nhấn đọc gần а.", "Подру́га звони́т мне ка́ждый ве́чер.", "Bạn gái thân gọi cho tôi mỗi tối."],
+[5, "сосе́д", "danh từ, giống đực", "hàng xóm (nam)", "о không nhấn đọc gần а, д cuối gần т.", "Наш сосе́д о́чень до́брый.", "Hàng xóm của chúng tôi rất tốt bụng."],
+[5, "колле́га", "danh từ, giống chung", "đồng nghiệp", "о không nhấn đọc gần а.", "Колле́га помо́г мне с зада́чей.", "Đồng nghiệp đã giúp tôi làm bài/việc."],
+[5, "знако́мый", "tính từ / danh từ", "người quen", "а trước trọng âm đọc ngắn; о có trọng âm đọc rõ «ô».", "Мы встре́тили ста́рого знако́мого.", "Chúng tôi gặp một người quen cũ."],
+[5, "встреча́ться", "động từ, НСВ", "gặp gỡ", "е không nhấn đọc nhẹ.", "Мы встреча́емся в кафе́.", "Chúng tôi gặp nhau ở quán cà phê."],
+[5, "помога́ть", "động từ, НСВ", "giúp đỡ (+ Cách 3)", "Hai chữ о đầu đọc gần а.", "Он всегда́ помога́ет друзья́м.", "Anh ấy luôn giúp đỡ bạn bè."],
+[6, "пого́да", "danh từ, giống cái", "thời tiết", "о đầu không nhấn đọc gần а.", "Сего́дня хоро́шая пого́да.", "Hôm nay thời tiết đẹp."],
+[6, "весна́", "danh từ, giống cái", "mùa xuân", "е không nhấn đọc nhẹ gần и.", "Весно́й цвету́т дере́вья.", "Vào mùa xuân cây cối nở hoa."],
+[6, "ле́то", "danh từ, giống trung", "mùa hè", "о cuối không nhấn đọc nhẹ.", "Ле́том мы е́здим на мо́ре.", "Vào mùa hè chúng tôi đi biển."],
+[6, "о́сень", "danh từ, giống cái", "mùa thu", "Dấu mềm ь làm mềm н cuối.", "О́сенью ча́сто идёт дождь.", "Vào mùa thu trời hay mưa."],
+[6, "зима́", "danh từ, giống cái", "mùa đông", "Trọng âm ở âm cuối -ма́.", "Зимо́й в Москве́ мно́го сне́га.", "Vào mùa đông ở Moskva có nhiều tuyết."],
+[6, "со́лнце", "danh từ, giống trung", "mặt trời", "Chữ л câm, đọc gần như [со́нце].", "Я́рко све́тит со́лнце.", "Mặt trời chiếu sáng rực rỡ."],
+[6, "дождь", "danh từ, giống đực", "cơn mưa", "Dấu mềm ь cuối, đọc nhẹ âm cuối.", "На у́лице си́льный дождь.", "Ngoài trời đang mưa to."],
+[6, "снег", "danh từ, giống đực", "tuyết", "г cuối vô thanh hóa gần thành к.", "У́тром вы́пал пе́рвый снег.", "Buổi sáng tuyết đầu mùa đã rơi."],
+[6, "ве́тер", "danh từ, giống đực", "gió", "е thứ hai không nhấn đọc nhẹ.", "Сего́дня ду́ет холо́дный ве́тер.", "Hôm nay có gió lạnh thổi."],
+[6, "о́блако", "danh từ, giống trung", "đám mây", "а và о cuối không nhấn đọc nhẹ.", "На не́бе бе́лое о́блако.", "Trên bầu trời có một đám mây trắng."],
+[6, "тепло́", "trạng từ", "ấm áp", "е không nhấn đọc nhẹ, nhấn ở -ло́.", "В ма́е уже́ о́чень тепло́.", "Vào tháng Năm trời đã rất ấm."],
+[6, "хо́лодно", "trạng từ", "lạnh", "Hai chữ о sau không nhấn đọc nhẹ.", "Ве́чером ста́ло хо́лодно.", "Buổi tối trời trở nên lạnh."],
+[6, "жа́рко", "trạng từ", "nóng bức", "о cuối không nhấn đọc gần а.", "В ию́ле здесь о́чень жа́рко.", "Vào tháng Bảy ở đây rất nóng."],
+[6, "прохла́дно", "trạng từ", "mát mẻ", "о đầu và cuối không nhấn đọc gần а.", "У́тром у мо́ря прохла́дно.", "Buổi sáng bên bờ biển mát mẻ."],
+[6, "све́тить", "động từ, НСВ", "chiếu sáng, tỏa sáng", "Trọng âm ở âm đầu све́-.", "Со́лнце све́тит весь день.", "Mặt trời chiếu sáng suốt cả ngày."],
+[7,"авто́бус","danh từ, giống đực","xe buýt","о có trọng âm; ở Cách 6 thêm -е.","Я е́ду в университе́т на авто́бусе.","Tôi đi đến trường đại học bằng xe buýt."],
+[7,"ста́нция","danh từ, giống cái","ga tàu điện ngầm","Trọng âm ở âm đầu ста́-; ở Cách 6 đổi -ия thành -ии (на ста́нции).","Мы встреча́емся на ста́нции метро́.","Chúng tôi gặp nhau ở ga tàu điện ngầm."],
+[7,"маши́на","danh từ, giống cái","ô tô","ши đọc cứng gần như шы.","Па́па е́дет на рабо́ту на маши́не.","Bố đi làm bằng ô tô."],
+[7,"по́езд","danh từ, giống đực","tàu hỏa","д cuối vô thanh hóa gần thành т.","По́езд идёт в Москву́.","Chuyến tàu đang đi tới Moskva."],
+[7,"самолёт","danh từ, giống đực","máy bay","Chữ ё luôn mang trọng âm.","Ле́том мы лети́м на самолёте.","Mùa hè chúng tôi bay bằng máy bay."],
+[7,"трамва́й","danh từ, giống đực","tàu điện mặt đất","Ở Cách 6 bỏ -й thêm -е.","Ста́рый трамва́й идёт ме́дленно.","Chiếc tàu điện cũ chạy chậm."],
+[7,"такси́","danh từ, giống trung","taxi","Từ mượn, giữ nguyên không đổi đuôi.","Ве́чером мы е́дем домо́й на такси́.","Buổi tối chúng tôi về nhà bằng taxi."],
+[7,"велосипе́д","danh từ, giống đực","xe đạp","д cuối đọc gần thành т.","В суббо́ту я ката́юсь на велосипе́де.","Vào thứ Bảy tôi đạp xe."],
+[7,"остано́вка","danh từ, giống cái","trạm dừng xe buýt","о đầu không nhấn đọc gần а.","Остано́вка нахо́дится ря́дом.","Trạm dừng nằm ngay gần đây."],
+[7,"вокза́л","danh từ, giống đực","nhà ga tàu hỏa","о không nhấn đọc gần а.","Мы идём на вокза́л.","Chúng tôi đang đi ra nhà ga."],
+[7,"аэропо́рт","danh từ, giống đực","sân bay","Trọng âm ở âm cuối -по́рт.","У́тром они́ е́дут в аэропо́рт.","Buổi sáng họ đi ra sân bay."],
+[7,"у́лица","danh từ, giống cái","đường phố","Trọng âm ở âm đầu у́-; ở Cách 4 đổi -а thành -у (на у́лицу).","Я иду́ на у́лицу.","Tôi đi ra ngoài đường."],
+[7,"доро́га","danh từ, giống cái","con đường","о đầu không nhấn đọc gần а.","Э́то широ́кая доро́га.","Đây là một con đường rộng."],
+[7,"ка́рта","danh từ, giống cái","bản đồ, thẻ","Trọng âm ở âm đầu ка́-.","У меня́ есть ка́рта го́рода.","Tôi có bản đồ thành phố."],
+[7,"пешко́м","trạng từ","đi bộ","е không nhấn đọc nhẹ, nhấn ở -ко́м.","В шко́лу я хожу́ пешко́м.","Tôi đi bộ tới trường."]];
+
+const CASES=[["Cách 1","Имени́тельный","кто? что?"],["Cách 2","Роди́тельный","кого́? чего́?"],["Cách 3","Да́тельный","кому́? чему́?"],["Cách 4","Вини́тельный","кого́? что?"],["Cách 5","Твори́тельный","кем? чем?"],["Cách 6","Предло́жный","о ком? о чём?"]];
+// [gốc, đuôi, ví dụ, nghĩa]
+const NOUNS={"студе́нт":["giống đực",[
+["студе́нт","","Э́то студе́нт.","Đây là sinh viên."],["студе́нт","а","У студе́нта есть слова́рь.","Sinh viên có từ điển."],["студе́нт","у","Я помога́ю студе́нту.","Tôi giúp sinh viên."],["студе́нт","а","Я ви́жу студе́нта.","Tôi thấy sinh viên."],["студе́нт","ом","Я говорю́ со студе́нтом.","Tôi nói chuyện với sinh viên."],["студе́нт","е","Мы говори́м о студе́нте.","Chúng tôi nói về sinh viên."]]],
+"кни́га":["giống cái",[
+["кни́г","а","Э́то но́вая кни́га.","Đây là sách mới."],["кни́г","и","У меня́ нет кни́ги.","Tôi không có sách."],["кни́г","е","Я рад кни́ге.","Tôi vui vì có quyển sách."],["кни́г","у","Я чита́ю кни́гу.","Tôi đọc sách."],["кни́г","ой","Я дово́лен кни́гой.","Tôi hài lòng với quyển sách."],["кни́г","е","Мы говори́м о кни́ге.","Chúng tôi nói về quyển sách."]]],
+"окно́":["giống trung",[
+["окн","о́","Э́то большо́е окно́.","Đây là cửa sổ lớn."],["окн","а́","В ко́мнате нет окна́.","Phòng không có cửa sổ."],["окн","у́","Я подхожу́ к окну́.","Tôi đến gần cửa sổ."],["окн","о́","Откро́й окно́.","Hãy mở cửa sổ."],["окн","о́м","Стол стои́т под окно́м.","Bàn đặt dưới cửa sổ."],["окн","е́","Мы говори́м об окне́.","Chúng tôi nói về cửa sổ."]]]};
+
+// [câu hỏi, lựa chọn (đáp án đúng đứng đầu), giải thích, câu đầy đủ]
+const QUIZ=[
+["«спаси́бо» nghĩa là gì?",["cảm ơn","xin lỗi","tạm biệt"],"Lời cảm ơn; «за» + Cách 4 nêu điều được cảm ơn.","Спаси́бо за по́мощь!"],
+["Я чита́ю ___. (кни́га)",["кни́гу","кни́га","кни́ге"],"Cách 4: tân ngữ trực tiếp của «чита́ть»; а đổi thành у.","Я чита́ю кни́гу."],
+["«биле́т» nghĩa là gì?",["vé","tiền","bản đồ"],"Trong câu ví dụ, «биле́т» là chủ ngữ ở Cách 1.","Мне ну́жен оди́н биле́т."],
+["У меня́ нет ___. (кни́га)",["кни́ги","кни́гу","кни́гой"],"Sau «нет» (không có) dùng Cách 2.","У меня́ нет кни́ги."],
+["«рабо́та» nghĩa là gì?",["công việc","nhà ở","bài hát"],"«Моя́ рабо́та» là chủ ngữ, ở Cách 1.","Моя́ рабо́та о́чень интере́сная."],
+["Я помога́ю ___. (студе́нт)",["студе́нту","студе́нта","студе́нтом"],"«помога́ть» (giúp) đòi hỏi Cách 3: giúp cho ai.","Я помога́ю студе́нту."],
+["«ско́лько» nghĩa là gì?",["bao nhiêu","ở đâu","khi nào"],"Từ để hỏi số lượng hoặc giá tiền.","Ско́лько э́то сто́ит?"],
+["Я говорю́ со ___. (студе́нт)",["студе́нтом","студе́нту","студе́нте"],"«с/со» nghĩa là «cùng với» đi với Cách 5.","Я говорю́ со студе́нтом."],
+["«учи́тель» nghĩa là gì?",["giáo viên","học sinh","bác sĩ"],"Danh từ giống đực, dù kết thúc bằng ь.","Наш учи́тель говори́т ме́дленно."],
+["Цветы́ стоя́т на ___. (окно́)",["окне́","окно́","окна́"],"«на» chỉ vị trí (ở đâu?) đi với Cách 6.","Цветы́ стоя́т на окне́."]];
+
+const FILTERS=["Tổng hợp","Từ vựng","Giống & Đại từ","Tính từ & Trạng từ","Động từ","6 cách","Thể НСВ/СВ","Chuyển động","Nghe hiểu","Bẫy chữ & Phát âm","Động từ nâng cao","Ghép câu","Đại từ Cách 4","Phương tiện"];
+const EXTRA=`0|«вода́» nghĩa là gì?|nước;sữa;đường|«вода́» là nước. Trong câu này «воды́» ở Cách 2 để chỉ lượng.|Мо́жно стака́н воды́?
+0|«за́втрак» nghĩa là gì?|bữa sáng;bữa trưa;bữa tối|«обе́д» là bữa trưa, «у́жин» là bữa tối.|Что у вас на за́втрак?
+0|Принеси́те, пожа́луйста, ___. (thực đơn)|меню́;счёт;са́хар|«меню́» là thực đơn và không biến đổi đuôi.|Принеси́те, пожа́луйста, меню́.
+4|Я живу́ в ___. (го́род)|го́роде;го́род;го́рода|Vị trí với «в» (ở đâu?) dùng Cách 6.|Я живу́ в го́роде.
+4|Я пишу́ ___. (ру́чка)|ру́чкой;ру́чку;ру́чке|Công cụ (viết bằng gì?) dùng Cách 5.|Я пишу́ ру́чкой.
+4|Я из ___. (Вьетна́м)|Вьетна́ма;Вьетна́ме;Вьетна́му|Giới từ «из» đi với Cách 2.|Я из Вьетна́ма.
+1|«окно́» thuộc giống nào?|giống trung;giống đực;giống cái|Danh từ đuôi -о thường là giống trung.|Э́то большо́е окно́.
+1|Э́то ___ па́па.|мой;моя́;моё|«па́па» đuôi -а nhưng chỉ nam giới, nên là giống đực.|Э́то мой па́па.
+1|___ и́мя — А́нна.|Моё;Мой;Моя́|Danh từ đuôi -мя là giống trung.|Моё и́мя — А́нна.
+1|Где ___ кни́га? (của bạn, «ты»)|твоя́;твой;твоё|«кни́га» là giống cái.|Где твоя́ кни́га?
+1|Э́то ___ де́ти. (của chúng tôi)|на́ши;на́ша;на́ше|«де́ти» là số nhiều.|Э́то на́ши де́ти.
+1|Э́то А́нна. ___ су́мка но́вая. (của cô ấy)|Её;Его́;Их|Chủ sở hữu là một phụ nữ nên dùng «её».|Её су́мка но́вая.
+2|Э́то ___ дом.|но́вый;но́вая;но́вое|«дом» giống đực nên tính từ có đuôi -ый.|Э́то но́вый дом.
+2|У меня́ ___ маши́на.|бы́страя;бы́стро;бы́стрый|Bổ nghĩa cho danh từ giống cái «маши́на».|У меня́ бы́страя маши́на.
+2|Он ___ бе́гает.|бы́стро;бы́стрый;бы́страя|Bổ nghĩa cho động từ nên dùng trạng từ.|Он бы́стро бе́гает.
+2|Пиши́те ___.|краси́во;краси́вый;краси́вая|Viết thế nào? Dùng trạng từ.|Пиши́те краси́во.
+2|Како́е ___ мо́ре!|краси́вое;краси́вый;краси́во|«мо́ре» giống trung nên tính từ có đuôi -ое.|Како́е краси́вое мо́ре!
+2|Я ___ сплю.|пло́хо;плохо́й;плоха́я|Bổ nghĩa cho động từ «сплю».|Я пло́хо сплю.
+3|Я ___ кни́гу. (чита́ть)|чита́ю;чита́ешь;чита́ет|Ngôi «я», nhóm I: đuôi -ю.|Я чита́ю кни́гу.
+3|Ты ___ по-ру́сски? (говори́ть)|говори́шь;говори́т;говорю́|Ngôi «ты», nhóm II: đuôi -ишь.|Ты говори́шь по-ру́сски?
+3|Они́ ___ газе́ту. (чита́ть)|чита́ют;чита́ет;чита́ем|Ngôi «они́», nhóm I: đuôi -ют.|Они́ чита́ют газе́ту.
+3|Мы ___ ме́дленно. (говори́ть)|говори́м;говори́те;говоря́т|Ngôi «мы», nhóm II: đuôi -им.|Мы говори́м ме́дленно.
+3|Вы ___ по-англи́йски? (говори́ть)|говори́те;говори́м;говоря́т|Ngôi «вы», nhóm II: đuôi -ите.|Вы говори́те по-англи́йски?
+3|Вчера́ она́ ___ письмо́. (чита́ть)|чита́ла;чита́л;чита́ли|Quá khứ, chủ ngữ giống cái: -ла.|Вчера́ она́ чита́ла письмо́.
+3|Вчера́ они́ до́лго ___. (говори́ть)|говори́ли;говори́ла;говори́л|Quá khứ, số nhiều: -ли.|Вчера́ они́ до́лго говори́ли.
+3|Вчера́ Анто́н ___ журна́л. (чита́ть)|чита́л;чита́ла;чита́ло|Quá khứ, chủ ngữ giống đực: -л.|Вчера́ Анто́н чита́л журна́л.
+5|Она́ ка́ждый день ___ газе́ту.|чита́ет;прочита́ет;прочита́ла|«ка́ждый день» chỉ việc lặp lại nên dùng НСВ.|Она́ ка́ждый день чита́ет газе́ту.
+5|Он до́лго ___ письмо́.|писа́л;написа́л;напи́шет|«до́лго» nhấn vào quá trình nên dùng НСВ.|Он до́лго писа́л письмо́.
+5|Я уже́ ___ уро́ки, тепе́рь я свобо́ден.|сде́лал;де́лал;де́лаю|«уже́» và «тепе́рь свобо́ден» cho thấy đã có kết quả: СВ.|Я уже́ сде́лал уро́ки, тепе́рь я свобо́ден.
+5|Наконе́ц он ___ маши́ну!|купи́л;покупа́л;покупа́ет|«наконе́ц» chỉ kết quả đã đạt được: СВ.|Наконе́ц он купи́л маши́ну!
+5|Мы ча́сто ___ по телефо́ну.|говори́м;ска́жем;сказа́ли|«ча́сто» chỉ sự lặp lại: НСВ.|Мы ча́сто говори́м по телефо́ну.
+5|За́втра я ___ э́тот фильм до конца́.|посмотрю́;смотрю́;посмотре́л|«до конца́» trong tương lai: kết quả trọn vẹn, СВ.|За́втра я посмотрю́ э́тот фильм до конца́.
+5|Он всегда́ ___ кни́ги в библиоте́ке.|берёт;возьмёт;взял|«всегда́» chỉ thói quen: НСВ.|Он всегда́ берёт кни́ги в библиоте́ке.
+5|Наконе́ц я ___ все но́вые слова́!|вы́учил;учи́л;учу́|«наконе́ц» và «все»: đã học thuộc xong, СВ.|Наконе́ц я вы́учил все но́вые слова́!
+6|Сейча́с я ___ в шко́лу пешко́м.|иду́;хожу́;е́ду|Đi bộ («пешко́м»), một chiều, đang đi: идти́.|Сейча́с я иду́ в шко́лу пешко́м.
+6|Он ка́ждый день ___ в парк пешко́м.|хо́дит;идёт;е́дет|Đi bộ thường xuyên: ходи́ть.|Он ка́ждый день хо́дит в парк пешко́м.
+6|Сейча́с мы ___ в Москву́ на по́езде.|е́дем;е́здим;идём|Đi bằng tàu, một chiều, đang đi: е́хать.|Сейча́с мы е́дем в Москву́ на по́езде.
+6|Ка́ждое ле́то они́ ___ на мо́ре на маши́не.|е́здят;е́дут;хо́дят|Đi ô tô, lặp lại hằng năm: е́здить.|Ка́ждое ле́то они́ е́здят на мо́ре на маши́не.
+6|Я иду́ в ___. (шко́ла)|шко́лу;шко́ле;шко́ла|Hướng đến (куда́?): в + Cách 4.|Я иду́ в шко́лу.
+6|Де́ти сейча́с в ___. (шко́ла)|шко́ле;шко́лу;шко́лы|Nơi chốn (где?): в + Cách 6.|Де́ти сейча́с в шко́ле.
+6|Мы е́дем на ___. (рабо́та)|рабо́ту;рабо́те;рабо́ты|Hướng đến (куда́?): на + Cách 4.|Мы е́дем на рабо́ту.
+6|Он весь день на ___. (рабо́та)|рабо́те;рабо́ту;рабо́той|Nơi chốn (где?): на + Cách 6.|Он весь день на рабо́те.
+7|NH1|Ga tàu điện ngầm ở đâu?;Bến xe buýt ở đâu?;Cửa hàng ở đâu?;Tàu điện ngầm mở lúc nào?|«где» là ở đâu, «ста́нция метро́» là ga tàu điện ngầm.|Где ста́нция метро́?
+7|NH2|Vé giá bao nhiêu?;Vé bán ở đâu?;Tôi cần một vé.;Mấy giờ tàu chạy?|«ско́лько сто́ит» dùng để hỏi giá.|Ско́лько сто́ит биле́т?
+7|NH3|Tôi muốn cà phê sữa.;Tôi muốn trà sữa.;Tôi không uống cà phê.;Tôi muốn cà phê đen.|«с молоко́м» là có sữa.|Я хочу́ ко́фе с молоко́м.
+7|NH4|Làm ơn tính tiền.;Làm ơn mang thực đơn.;Làm ơn cho cốc nước.;Làm ơn đợi một chút.|«счёт» là hóa đơn.|Принеси́те счёт, пожа́луйста.
+7|NH5|Hôm qua tôi đã mua điện thoại mới.;Mai tôi sẽ mua điện thoại mới.;Hôm qua tôi làm mất điện thoại.;Tôi thường mua điện thoại cũ.|«вчера́» là hôm qua, «купи́л» là đã mua.|Вчера́ я купи́л но́вый телефо́н.
+7|NH6|Ngày mai chúng tôi sẽ đi vào trung tâm.;Hôm qua chúng tôi đã đến trung tâm.;Hôm nay chúng tôi ở trung tâm.;Ngày mai chúng tôi đi ra biển.|«за́втра» là ngày mai, «пое́дем в центр» là sẽ đi vào trung tâm.|За́втра мы пое́дем в центр.
+7|NH7|Cô ấy nói tiếng Nga giỏi.;Cô ấy đang học tiếng Nga.;Anh ấy nói tiếng Nga chậm.;Cô ấy thích nước Nga.|«она́» là cô ấy, «хорошо́ говори́т» là nói giỏi.|Она́ хорошо́ говори́т по-ру́сски.
+7|NH8|Anh (em) trai tôi học đại học.;Chị (em) gái tôi học đại học.;Anh (em) trai tôi dạy đại học.;Bạn tôi làm việc ở trường.|«брат» là anh, em trai; «у́чится» là đang học.|Мой брат у́чится в университе́те.
+8|Trong «рестора́н» (nhà hàng), chữ «Р» đầu từ đọc là âm gì?|«r» rung;«p»;«b»|Р trông giống P Latinh nhưng là âm «r».|рестора́н
+8|«су́мка» (cái túi) bắt đầu bằng âm nào?|«su»;«cy»;«ki»|С đọc là «s», у đọc là «u».|су́мка
+8|Chữ «х» trong «хоро́ший» (tốt) đọc thế nào?|«kh»;«ks» như x tiếng Anh;không đọc|Х trông giống X Latinh nhưng đọc là «kh».|хоро́ший
+8|Tên sông «Нева́» đọc gần như thế nào?|«nhi-VA»;«HE-ba»;«hê-VA»|Н là «n», В là «v». е không nhấn đọc gần «i», trọng âm ở cuối.|Нева́
+8|Trong «молоко́» (sữa), hai chữ «о» đầu đọc gần âm nào?|gần «а»;gần «у»;«ô» thật rõ|о không mang trọng âm đọc gần «а»; chỉ «о́» cuối đọc rõ.|молоко́
+8|Trong «хорошо́», chữ «о» nào được đọc rõ là «ô»?|chỉ chữ cuối;chỉ chữ đầu;cả ba chữ|Chỉ «о́» cuối mang trọng âm, hai chữ trước bị giảm âm.|хорошо́
+8|Chữ «ё» trong «самолёт» (máy bay) có đặc điểm gì?|luôn mang trọng âm;không bao giờ mang trọng âm;đọc giống «е» không nhấn|«ё» luôn mang trọng âm nên không cần thêm dấu.|самолёт
+8|Chữ «г» cuối từ «друг» (bạn) nghe gần âm nào?|«к»;«г»;«х»|Phụ âm hữu thanh cuối từ bị vô thanh hóa: г → к.|друг
+8|Chữ «д» cuối từ «го́род» (thành phố) nghe gần âm nào?|«т»;«д»;«ц»|Cuối từ, д bị vô thanh hóa thành т.|го́род
+8|Chữ «б» cuối từ «хлеб» (bánh mì) nghe gần âm nào?|«п»;«б»;«ф»|Cuối từ, б bị vô thanh hóa thành п.|хлеб
+9|Я ___ стихи́, потому́ что ___ поэ́зию. (писа́ть, люби́ть)|пишу́ … люблю́;писа́ю … любю́;пи́шет … лю́бит|писа́ть đổi с thành ш; люби́ть thêm л sau б ở ngôi «я».|Я пишу́ стихи́, потому́ что люблю́ поэ́зию.
+9|Они́ ___ пойти́ в кино́. Вы ___ пойти́ с ни́ми? (хоте́ть, мочь)|хотя́т … мо́жете;хо́чут … мо́гете;хо́чет … мо́жешь|«они́ хотя́т» theo đuôi nhóm II; «мочь» với «вы» đổi г thành ж: мо́жете.|Они́ хотя́т пойти́ в кино́. Вы мо́жете пойти́ с ни́ми?
+9|Я ___ в университе́те, а она́ ___ в шко́ле. (учи́ться)|учу́сь … у́чится;учу́ся … у́читсь;у́чится … учу́сь|Sau nguyên âm у dùng -сь (учу́сь); sau phụ âm т dùng -ся (у́чится).|Я учу́сь в университе́те, а она́ у́чится в шко́ле.
+9|Мы ___ в суббо́ту, а в воскресе́нье я ___ с А́нной. (встреча́ться)|встреча́емся … встреча́юсь;встреча́емсь … встреча́юся;встреча́ются … встреча́ется|Sau phụ âm м dùng -ся; sau nguyên âm ю dùng -сь.|Мы встреча́емся в суббо́ту, а в воскресе́нье я встреча́юсь с А́нной.
+9|За́втра мы ___ весь ве́чер. (чита́ть)|бу́дем чита́ть;бу́дем прочита́ть;бу́дет чита́ть|Quá trình kéo dài («весь ве́чер»): «бу́дем» + nguyên mẫu НСВ.|За́втра мы бу́дем чита́ть весь ве́чер.
+9|Я обяза́тельно ___ э́ту кни́гу до конца́.|прочита́ю;бу́ду прочита́ть;чита́л|Kết quả trọn vẹn: chia trực tiếp động từ СВ, không dùng «бу́ду».|Я обяза́тельно прочита́ю э́ту кни́гу до конца́.
+9|Nói với bạn thân: «Са́ша, ___ э́тот текст, пожа́луйста!»|чита́й;чита́йте;чита́ть|Xưng «ты» với một người bạn: dạng чита́й.|Са́ша, чита́й э́тот текст, пожа́луйста!
+9|Nói lịch sự với thầy giáo: «Ива́н Петро́вич, ___ здесь, пожа́луйста.»|пиши́те;пиши́;пи́шете|Xưng «вы» lịch sự: mệnh lệnh thêm -те, пиши́те. «пи́шете» là thì hiện tại.|Ива́н Петро́вич, пиши́те здесь, пожа́луйста.`.split("\n").map(r=>{const [c,q,o,w,f]=r.split("|");return [+c,q,o.split(";"),w,f]});
+// gợi ý|câu chuẩn|trật tự khác cũng đúng (;)|mảnh gây nhiễu|ghi chú
+const BUILD=`Hôm nay thời tiết đẹp.|Сего́дня хоро́шая пого́да.|пого́да сего́дня хоро́шая;сего́дня пого́да хоро́шая||«хоро́шая» hợp giống cái với «пого́да».
+Vào mùa hè chúng tôi đi biển.|Ле́том мы е́здим на мо́ре.|мы ле́том е́здим на мо́ре;мы е́здим ле́том на мо́ре;мы е́здим на мо́ре ле́том||Đi lại hằng năm dùng «е́здить»; hướng đến: на + Cách 4.
+Tôi học ở trường đại học.|Я учу́сь в университе́те.|я в университе́те учу́сь;в университе́те я учу́сь||Sau nguyên âm dùng -сь; nơi chốn: в + Cách 6.
+Mẹ đang nấu bữa tối ngon.|Ма́ма гото́вит вку́сный у́жин.|ма́ма вку́сный у́жин гото́вит;вку́сный у́жин гото́вит ма́ма||«вку́сный у́жин» đi liền nhau, là tân ngữ Cách 4.
+Ngày mai chúng tôi sẽ đọc sách.|За́втра мы бу́дем чита́ть.|мы за́втра бу́дем чита́ть;мы бу́дем чита́ть за́втра||Tương lai quá trình: бу́дем + động từ НСВ.
+Chào bạn, mình tên là Anna.|Приве́т, меня́ зову́т А́нна.||я|«меня́ зову́т» là mẫu giới thiệu tên, không dùng «я».
+Anh (em) trai tôi học ở trường.|Мой брат у́чится в шко́ле.|мой брат в шко́ле у́чится;в шко́ле у́чится мой брат|учу́сь|Ngôi «он» của «учи́ться» là «у́чится».
+Bây giờ tôi đang đi bộ đến trường.|Сейча́с я иду́ в шко́лу.|я сейча́с иду́ в шко́лу;я иду́ сейча́с в шко́лу;сейча́с я в шко́лу иду́|шко́ле|Hướng đến (куда́?): в + Cách 4 «шко́лу».
+Tôi đã đọc xong cuốn sách này.|Я уже́ прочита́л э́ту кни́гу.|э́ту кни́гу я уже́ прочита́л;я э́ту кни́гу уже́ прочита́л|чита́ю|Đã có kết quả («уже́»): dùng СВ «прочита́л».
+Mùa thu ở đây trời hay mưa.|О́сенью здесь ча́сто идёт дождь.|здесь о́сенью ча́сто идёт дождь;о́сенью ча́сто здесь идёт дождь|иду́|«идёт дождь» nghĩa là trời mưa.`;
+const cap=t=>t[0].toUpperCase()+t.slice(1)+(/[.!?]$/.test(t)?"":".");
+const BUILDS=BUILD.split("\n").map(r=>{const [vi,full,alt,extra,note]=r.split("|");
+ const words=full.replace(/[.,!?]/g,"").split(" ");words[0]=words[0][0].toLowerCase()+words[0].slice(1);
+ const others=alt?alt.split(";"):[];
+ return [10,vi,extra?[...words,extra]:words,note+(others.length?" Cũng chấp nhận: "+others.map(cap).join(" "):""),full,[full,...others]]});
+// Đại từ Cách 4: [loại, câu hỏi, lựa chọn (đáp án đúng đứng đầu), giải thích, câu đầy đủ]
+const PRON4=[
+[11,"Как ___ зову́т? (bạn — ngôi ты)",["тебя́","ты","вас","его́"],"Đại từ gốc «ты» (Cách 1) khi làm đối tượng trực tiếp ở Cách 4 đổi thành «тебя́».","Как тебя́ зову́т?"],
+[11,"Ты хорошо́ слы́шишь ___? (tôi — ngôi я)",["меня́","я","нас","тебя́"],"Đại từ gốc «я» (Cách 1) sang Cách 4 đổi thành «меня́».","Ты хорошо́ слы́шишь меня́?"],
+[11,"Э́то мой брат. Ты зна́ешь ___? (anh ấy — ngôi он)",["его́","он","её","их"],"Đại từ gốc «он» sang Cách 4 đổi thành «его́» (chữ г đọc thành v, nghe gần như «ево́»).","Э́то мой брат. Ты зна́ешь его́?"],
+[11,"Где моя́ подру́га? Я не ви́жу ___. (cô ấy — ngôi она́)",["её","она́","его́","их"],"Đại từ gốc «она́» sang Cách 4 đổi thành «её» (chữ ё luôn mang trọng âm).","Где моя́ подру́га? Я не ви́жу её."],
+[11,"Учи́тель хорошо́ понима́ет ___. (chúng tôi — ngôi мы)",["нас","мы","вас","меня́"],"Đại từ gốc «мы» sang Cách 4 đổi thành «нас».","Учи́тель хорошо́ понима́ет нас."],
+[11,"Э́то на́ши друзья́. Мы ча́сто встреча́ем ___ в па́рке. (họ — ngôi они́)",["их","они́","нас","его́"],"Đại từ gốc «они́» sang Cách 4 đổi thành «их».","Э́то на́ши друзья́. Мы ча́сто встреча́ем их в па́рке."]];
+// Phương tiện: [loại, câu hỏi, lựa chọn (đáp án đúng đứng đầu), giải thích, câu đầy đủ]
+const TRANS=[
+[12,"Я е́ду на ___. (авто́бус)",["авто́бусе","авто́бус","авто́бусы"],"«авто́бус» tận cùng phụ âm cứng: gắn thêm -е.","Я е́ду на авто́бусе."],
+[12,"Он е́дет на ___. (маши́на)",["маши́не","маши́на","маши́ну"],"«маши́на» tận cùng -а: bỏ -а rồi gắn -е.","Он е́дет на маши́не."],
+[12,"Мы е́дем на ___. (по́езд)",["по́езде","по́езд","по́езды"],"«по́езд» tận cùng phụ âm cứng: gắn thêm -е.","Мы е́дем на по́езде."],
+[12,"Она́ е́здит на ___. (трамва́й)",["трамва́е","трамва́й","трамва́йе"],"«трамва́й» tận cùng -й: bỏ -й rồi gắn -е.","Она́ е́здит на трамва́е."],
+[12,"Они́ е́здят на ___. (метро́)",["метро́","метре́","метро́е"],"«метро́» là từ mượn tận cùng -о: giữ nguyên.","Они́ е́здят на метро́."],
+[12,"Вы е́дете на ___. (такси́)",["такси́","такси́е","такси́и"],"«такси́» là từ mượn tận cùng -и: giữ nguyên.","Вы е́дете на такси́."]];
+const ALL=[...QUIZ.map((q,i)=>[i%2?4:0,...q]),...EXTRA,...BUILDS,...PRON4,...TRANS];
+const idsFor=f=>ALL.map((q,i)=>i).filter(i=>f===0||ALL[i][0]===f-1);
+
+let notify=()=>{};
+function speak(text,rate){
+ try{
+  const s=window.speechSynthesis;
+  if(!s||!window.SpeechSynthesisUtterance)return notify("Trình duyệt này không hỗ trợ phát âm.");
+  const vs=s.getVoices(),v=vs.find(x=>x.lang.toLowerCase().startsWith("ru"));
+  if(vs.length&&!v)return notify("Máy chưa có giọng tiếng Nga (ru-RU). Hãy thêm giọng Nga trong cài đặt thiết bị.");
+  const u=new SpeechSynthesisUtterance(text.replace(/\u0301/g,""));
+  u.lang="ru-RU";u.rate=rate;if(v)u.voice=v;
+  u.onerror=e=>{if(!["canceled","interrupted"].includes(e.error))notify("Không phát được giọng tiếng Nga trên thiết bị này.")};
+  s.cancel();s.speak(u);
+ }catch(e){notify("Không phát được âm thanh trên thiết bị này.")}
+}
+const Say=({t})=><span className="inline-flex gap-2 flex-wrap" onClick={e=>e.stopPropagation()}>
+ <button className="btn text-sm" onClick={()=>speak(t,1)} aria-label="Nghe tốc độ thường"><Volume2 size={16}/>1.0x</button>
+ <button className="btn slow text-sm" onClick={()=>speak(t,0.7)} aria-label="Nghe chậm"><Snail size={16}/>0.7x</button></span>;
+
+function Cards({data,study}){
+ const [topic,setTopic]=useState(0),[flip,setFlip]=useState(false);
+ const ids=t=>CARDS.map((c,i)=>i).filter(i=>t<0||CARDS[i][0]===t);
+ const [mode,setMode]=useState("due");
+ const build=(t,m)=>ids(t).filter(i=>m==="all"||isDue(data,i));
+ const [queue,setQueue]=useState(()=>build(0,"due"));
+ const pick=(t,m=mode)=>{setTopic(t);setMode(m);setFlip(false);setQueue(build(t,m))};
+ const rate=grade=>{const [h,...rest]=queue;setQueue(grade==="forgot"?[...rest,h]:rest);setFlip(false);study(h,grade)};
+ const c=CARDS[queue[0]];
+ return <div className="space-y-3">
+  <div className="flex gap-2">{[["due","Cần ôn hôm nay"],["all","Tất cả thẻ"]].map(([m,t])=><button key={m} aria-pressed={mode===m} onClick={()=>pick(topic,m)} className={"btn text-sm flex-1 "+(mode===m?"sel":"")}>{t}</button>)}</div>
+  <div className="flex flex-wrap gap-2"><button onClick={()=>pick(-1)} className={"btn text-sm "+(topic<0?"sel":"")}>Tất cả</button>{TOPICS.map((t,i)=><button key={t} onClick={()=>pick(i)} className={"btn text-sm "+(i===topic?"sel":"")}>{t}</button>)}</div>
+  <p className="mute text-sm">Đã thuộc {ids(topic).filter(i=>data.learned.includes(i)).length}/{ids(topic).length} từ trong mục đang lọc. Còn {queue.length} thẻ trong phiên.</p>
+  {!c?<div className="box p-8 text-center space-y-3"><p>{mode==="due"?"Không còn thẻ nào đến hạn trong mục này.":"Bạn đã ôn hết thẻ trong phiên này."}</p><button className="btn" onClick={()=>pick(topic,"all")}><RotateCcw size={16}/>Ôn lại cả mục này</button></div>:<>
+  <div className="box p-6 min-h-[20rem] flex flex-col items-center justify-center text-center gap-4">
+   {!flip?<><p className="ru word break-words">{c[1]}</p><p className="mute">{c[2]}</p><Say t={c[1]}/></>:<>
+    <p className="ru text-xl mute">{c[1]}</p><p className="text-2xl font-bold">{c[3]}</p><p className="text-sm mute">{c[4]}</p>
+    <div className="w-full border-t pt-4 space-y-2" style={{borderColor:"var(--line)"}}><p className="ru text-lg">{c[5]}</p><p className="mute">{c[6]}</p><Say t={c[5]}/></div></>}
+   <button className="btn on" onClick={()=>setFlip(!flip)}>{flip?"Xem mặt trước":"Lật thẻ"}</button>
+   <Rep where={"Từ vựng > lọc: "+(topic<0?"Tất cả":TOPICS[topic])+" > thẻ thuộc: "+TOPICS[c[0]]+" > "+(flip?"mặt sau":"mặt trước")} content={["Từ: "+c[1]+" ("+c[2]+")","Nghĩa: "+c[3],"Cách đọc: "+c[4],"Ví dụ: "+c[5]+" - "+c[6]]}/>
+  </div>
+  {flip&&<div className="grid grid-cols-4 gap-2">{GRADES.map(([g,t,color])=><button key={g} className="btn flex-col !gap-0 !px-1" style={{color}} onClick={()=>rate(g)}><b>{t}</b><span className="text-xs mute">{g==="forgot"?"vài phút":schedule(data.srs[queue[0]],g).interval+" ngày"}</span></button>)}</div>}
+  </>}
+ </div>
+}
+
+// [tình huống, giới từ, đuôi đực, đuôi cái, đuôi trung, ví dụ 1, ví dụ 2]
+const LESSONS=[
+[["Chủ ngữ: ai, cái gì làm hành động","Gọi tên sau «э́то» (đây là)","Dạng gốc tra trong từ điển"],"Không đi với giới từ","phụ âm, -й, -ь","-а, -я, -ь","-о, -е","Мой брат рабо́тает.|Anh trai tôi làm việc.","Э́то моя́ кни́га.|Đây là sách của tôi."],
+[["Sở hữu: của ai","Sau «нет» (không có)","Lượng chứa: một cốc, một chai…"],"из, от, у, без, для, до","-а, -я","-ы, -и","-а, -я","Я из Вьетна́ма.|Tôi đến từ Việt Nam.","У сестры́ нет маши́ны.|Chị tôi không có ô tô."],
+[["Người nhận: cho ai, gọi cho ai","Cảm giác, tuổi: «мне хо́лодно»","Sau «помога́ть», «звони́ть»"],"к, по","-у, -ю","-е, -и (đuôi -ь, -ия)","-у, -ю","Я звоню́ ма́ме.|Tôi gọi cho mẹ.","Мы идём к врачу́.|Chúng tôi đi đến bác sĩ."],
+[["Tân ngữ trực tiếp","Hướng đi (куда́? đi đâu?)","Thời điểm: «в пя́тницу» (vào thứ Sáu)"],"в, на (hướng đi), че́рез","vật: như Cách 1; người, động vật: -а, -я","-у, -ю (đuôi -ь giữ nguyên)","như Cách 1","Я покупа́ю су́мку.|Tôi mua túi.","Мы идём в шко́лу.|Chúng tôi đi đến trường."],
+[["Công cụ: làm bằng gì","Cùng với ai, cái gì","Nghề nghiệp sau «рабо́тать», «быть»"],"с, над, под, пе́ред, за, ме́жду","-ом, -ем","-ой, -ей; đuôi -ь thành -ью","-ом, -ем","Я пишу́ ру́чкой.|Tôi viết bằng bút.","Он рабо́тает врачо́м.|Anh ấy làm bác sĩ."],
+[["Vị trí (где? ở đâu?)","Nói, nghĩ về ai, cái gì","Luôn phải có giới từ"],"в, на (vị trí), о / об (về)","-е; -ий thành -ии","-е; -ь, -ия thành -и, -ии","-е; -ие thành -ии","Я живу́ в го́роде.|Tôi sống ở thành phố.","Кни́га лежи́т на столе́.|Sách nằm trên bàn."]];
+
+const Lessons=()=><div className="space-y-2">
+ <h2 className="ru text-xl pt-2">Bài giảng chi tiết từng cách</h2>
+ {LESSONS.map(([use,prep,m,f,n,...ex],i)=><details key={i} className="box">
+  <summary className="cursor-pointer p-4"><b>{CASES[i][0]}</b> <span className="ru mute">{CASES[i][1]}</span></summary>
+  <div className="px-4 pb-4 space-y-3 text-sm">
+   <div><p className="font-bold">Khi nào dùng</p><ul className="list-disc pl-5">{use.map(u=><li key={u}>{u}</li>)}</ul></div>
+   <p><b>Câu hỏi:</b> <span className="ru">{CASES[i][2]}</span></p>
+   <p><b>Giới từ:</b> <span className="ru">{prep}</span></p>
+   <div><p className="font-bold">Đuôi số ít</p><p>Đực: {m}</p><p>Cái: {f}</p><p>Trung: {n}</p></div>
+   {ex.map(r=>{const [ru,vi]=r.split("|");return <div key={r} className="space-y-1 border-t pt-2" style={{borderColor:"var(--line)"}}><p className="ru text-lg">{ru}</p><p className="mute">{vi}</p><Say t={ru}/></div>})}
+   <div className="text-right"><Rep where={"Ngữ pháp > Bảng 6 cách > bài giảng "+CASES[i][0]+" "+CASES[i][1]} content={["Câu hỏi: "+CASES[i][2],"Khi nào dùng: "+use.join("; "),"Giới từ: "+prep,"Đuôi đực: "+m,"Đuôi cái: "+f,"Đuôi trung: "+n,...ex.map(r=>r.replace("|"," - "))]}/></div>
+  </div></details>)}
+</div>;
+
+function Cases(){
+ const [n,setN]=useState("студе́нт");
+ return <div className="space-y-3">
+  <div className="flex flex-wrap gap-2">{Object.keys(NOUNS).map(k=><button key={k} onClick={()=>setN(k)} className={"btn "+(k===n?"sel":"")}><span className="ru">{k}</span><span className="text-xs">{NOUNS[k][0]}</span></button>)}</div>
+  <div className="text-right"><Rep where={"Ngữ pháp > Bảng 6 cách > danh từ mẫu "+n} content={NOUNS[n][1].map(([a,b,ex,vi],i)=>CASES[i][0]+" "+CASES[i][1]+": "+a+b+" | "+ex+" - "+vi)}/></div>
+  <div className="grid gap-3 sm:grid-cols-2">{NOUNS[n][1].map(([stem,end,ex,vi],i)=><div key={n+i} className="box p-4 space-y-2">
+   <p className="text-sm"><b>{CASES[i][0]}</b> <span className="ru mute">{CASES[i][1]}</span></p>
+   <p className="ru mute text-sm">{CASES[i][2]}</p>
+   <p className="ru text-3xl">{i===5&&<span className="mute text-xl">{n==="окно́"?"об ":"о "}</span>}{stem}<span style={{color:"var(--red)",borderBottom:"3px solid"}}>{end||"∅"}</span></p>
+   <p className="ru">{ex}</p><p className="mute text-sm">{vi}</p><Say t={ex}/></div>)}</div>
+  <p className="mute text-sm">∅ nghĩa là không có đuôi. Với danh từ chỉ người hoặc động vật giống đực như студе́нт, Cách 4 giống Cách 2.</p>
+  <Lessons/>
+ </div>
+}
+
+const mix=a=>[...a].sort(()=>Math.random()-.5);
+const shuffle=i=>{const q=ALL[i];let o=mix(q[2]),n=0;while(q[0]===10&&n++<20&&q[5].some(a=>norm(o.join(" ")).startsWith(norm(a))))o=mix(q[2]);return o};
+const make=list=>mix(list).map(i=>({i,opts:shuffle(i)}));
+function Quiz({study}){
+ const [f,setF]=useState(0);
+ return <div className="space-y-3">
+  <div className="flex flex-wrap gap-2">{FILTERS.map((t,i)=><button key={t} aria-pressed={f===i} onClick={()=>setF(i)} className={"btn text-sm "+(f===i?"sel":"")}>{t} ({idsFor(i).length})</button>)}</div>
+  <Run key={f} filter={f} study={study}/>
+ </div>
+}
+function Run({filter,study}){
+ const all=()=>make(idsFor(filter));
+ const [set,setSet]=useState(all),[at,setAt]=useState(0),[sel,setSel]=useState(null),[wrong,setWrong]=useState([]),[picked,setPicked]=useState([]);
+ const restart=s=>{setSet(s);setAt(0);setSel(null);setWrong([]);setPicked([])};
+ if(at>=set.length)return <div className="box p-8 text-center space-y-4">
+  <p className="text-3xl font-bold">{set.length-wrong.length}/{set.length} câu đúng</p>
+  <div className="flex flex-wrap justify-center gap-2">{wrong.length>0&&<button className="btn on" onClick={()=>restart(make(wrong))}>Làm lại các câu sai</button>}<button className="btn" onClick={()=>restart(all())}>Làm đề mới</button></div></div>;
+ const {i,opts}=set[at],[c,q,o,why,full,orders]=ALL[i],answer=c===10?full:o[0],ok=sel===answer;
+ const built=picked.map(k=>opts[k]).join(" ");
+ const check=()=>choose(orders.some(a=>norm(a)===norm(built))?answer:built);
+ const choose=x=>{setSel(x);if(x!==(ALL[i][0]===10?ALL[i][4]:ALL[i][2][0]))setWrong([...wrong,i]);study(null)};
+ return <div className="box p-5 space-y-3">
+  <p className="mute text-sm">Câu {at+1}/{set.length}</p>{c===7?<div className="space-y-2"><p className="text-lg">Nghe rồi chọn nghĩa đúng ({q})</p>{sel===null&&<Say key={i} t={full}/>}</div>:<p className="ru text-xl">{q}</p>}
+  {c===10&&<div className="space-y-3">
+   <p className="text-sm font-bold">Câu của bạn</p>
+   <div className="box p-2 flex flex-wrap gap-2 min-h-[62px]" style={sel!==null?{borderColor:ok?"var(--ok)":"var(--red)",borderWidth:2}:{}}>{picked.length===0&&<span className="mute text-sm self-center">Chạm các mảnh từ bên dưới</span>}{picked.map(k=><button key={k} className="btn sel ru" disabled={sel!==null} onClick={()=>setPicked(picked.filter(x=>x!==k))}>{opts[k]}</button>)}</div>
+   <div className="flex flex-wrap gap-2">{opts.map((w,k)=>!picked.includes(k)&&<button key={k} className="btn ru" disabled={sel!==null} onClick={()=>setPicked([...picked,k])}>{w}</button>)}</div>
+   {sel===null&&<div className="grid grid-cols-2 gap-2"><button className="btn on" disabled={!picked.length} onClick={check}>Kiểm tra</button><button className="btn" onClick={()=>setPicked([])}><RotateCcw size={16}/>Xếp lại</button></div>}
+  </div>}
+  {c!==10&&opts.map(x=><button key={x} disabled={sel!==null} onClick={()=>choose(x)} className="btn w-full !justify-between text-left" style={sel!==null&&(x===o[0]||x===sel)?{borderColor:x===o[0]?"var(--ok)":"var(--red)",borderWidth:2}:{}}>
+   <span>{x}</span>{sel!==null&&(x===o[0]?<Check size={18} color="var(--ok)"/>:x===sel?<X size={18} color="var(--red)"/>:null)}</button>)}
+  {sel!==null&&<div className="space-y-2" aria-live="polite">
+   <p className="font-bold" style={{color:ok?"var(--ok)":"var(--red)"}}>{ok?"Đúng rồi!":"Chưa đúng. Đáp án: "+answer}</p>
+   <p>{why}</p><p className="ru">{full}</p><Say t={full}/>
+   <button className="btn on w-full" onClick={()=>{setAt(at+1);setSel(null);setPicked([])}}>{at+1<set.length?"Câu tiếp theo":"Xem điểm"}</button></div>}
+  <div className="text-right"><Rep where={"Luyện tập > "+FILTERS[filter]+" > câu "+(at+1)+"/"+set.length} content={c===10?["Gợi ý: "+q,"Mảnh từ: "+opts.join(" / "),"Câu đã ghép: "+(built||"(chưa ghép)"),"Đáp án: "+full,"Ghi chú: "+why]:c===7&&sel===null?["Câu nghe mã "+q+" (câu tiếng Nga đang ẩn)","Lựa chọn: "+opts.join(" / "),"Đã chọn: (chưa chọn)"]:["Câu hỏi: "+q,"Lựa chọn: "+opts.join(" / "),"Đã chọn: "+(sel||"(chưa chọn)"),"Đáp án: "+o[0],"Giải thích: "+why,"Câu đầy đủ: "+full]}/></div>
+ </div>
+}
+
+// [tính từ, trạng từ, nghĩa, ví dụ tính từ, dịch, ví dụ trạng từ, dịch]
+const PAIRS=[
+["хоро́ший","хорошо́","tốt, giỏi","Э́то хоро́ший фильм.","Đây là bộ phim hay.","Он хорошо́ говори́т по-ру́сски.","Anh ấy nói tiếng Nga giỏi."],
+["бы́стрый","бы́стро","nhanh","У него́ бы́страя маши́на.","Anh ấy có chiếc xe nhanh.","Он бы́стро бежи́т.","Anh ấy chạy nhanh."],
+["ме́дленный","ме́дленно","chậm","Э́то ме́дленный по́езд.","Đây là chuyến tàu chậm.","Говори́те ме́дленно.","Hãy nói chậm."],
+["краси́вый","краси́во","đẹp, hay","Како́й краси́вый го́род!","Thành phố đẹp quá!","Она́ краси́во поёт.","Cô ấy hát hay."],
+["плохо́й","пло́хо","xấu, tệ","Сего́дня плоха́я пого́да.","Hôm nay thời tiết xấu.","Я пло́хо сплю.","Tôi ngủ không ngon."],
+["гро́мкий","гро́мко","to (âm thanh)","У неё гро́мкий го́лос.","Cô ấy có giọng to.","Не говори́те так гро́мко.","Đừng nói to thế."],
+["ти́хий","ти́хо","yên tĩnh, khẽ","Э́то ти́хая у́лица.","Đây là con phố yên tĩnh.","Де́ти ти́хо игра́ют.","Bọn trẻ chơi khẽ."],
+["интере́сный","интере́сно","thú vị","Мы чита́ем интере́сную кни́гу.","Chúng tôi đọc một cuốn sách hay.","Он интере́сно расска́зывает.","Anh ấy kể chuyện thú vị."]];
+// [câu, lựa chọn (đáp án đúng đứng đầu), giải thích, câu đầy đủ]
+const FILL=[
+["Он о́чень ___ чита́ет.",["бы́стро","бы́стрый","бы́страя"],"Bổ nghĩa cho động từ «чита́ет» (đọc thế nào?) nên dùng trạng từ.","Он о́чень бы́стро чита́ет."],
+["Э́то ___ кни́га.",["интере́сная","интере́сно","интере́сный"],"Bổ nghĩa cho danh từ giống cái «кни́га» nên dùng tính từ đuôi -ая.","Э́то интере́сная кни́га."],
+["Говори́те, пожа́луйста, ___.",["ме́дленно","ме́дленный","ме́дленное"],"Bổ nghĩa cho động từ «говори́те» nên dùng trạng từ.","Говори́те, пожа́луйста, ме́дленно."],
+["Мы живём в ___ до́ме.",["краси́вом","краси́во","краси́вый"],"Tính từ hợp với «до́ме» (giống đực, Cách 6) nên có đuôi -ом.","Мы живём в краси́вом до́ме."],
+["Она́ ___ говори́т по-ру́сски.",["хорошо́","хоро́шая","хоро́ший"],"Nói thế nào? Bổ nghĩa cho động từ nên dùng trạng từ.","Она́ хорошо́ говори́т по-ру́сски."]];
+
+function Adj({study}){
+ const [set]=useState(()=>FILL.map(f=>mix(f[1]))),[sel,setSel]=useState({});
+ const pickOne=(i,x)=>{setSel({...sel,[i]:x});study(null)};
+ return <div className="space-y-3">
+  {G([["Tính từ hợp giống với danh từ","Đực -ый/-ий/-ой, cái -ая/-яя, trung -ое/-ее, số nhiều -ые/-ие.",["но́вый дом|ngôi nhà mới (đực)","но́вая кни́га|quyển sách mới (cái)","но́вое окно́|cửa sổ mới (trung)","но́вые кни́ги|những quyển sách mới (số nhiều)","большо́й го́род|thành phố lớn (đuôi -ой)"]]])}
+  <div className="box p-4 space-y-2 text-sm">
+   <p><b>Tính từ</b> (како́й? như thế nào?) bổ nghĩa cho <b>danh từ</b>, đổi đuôi theo giống, số và cách: <span className="ru">хоро́ший, хоро́шая, хоро́шее, хоро́шие</span>.</p>
+   <p><b>Trạng từ</b> (как? làm thế nào?) bổ nghĩa cho <b>động từ</b>, không đổi dạng, thường kết thúc bằng -о.</p></div>
+  <div className="grid gap-3 sm:grid-cols-2">{PAIRS.map(([a,b,vi,ea,va,eb,vb])=><div key={a} className="box p-4 space-y-3">
+   <p className="ru text-2xl">{a} <span className="mute">/</span> <span style={{color:"var(--red)"}}>{b}</span></p><p className="mute text-sm">{vi}</p><Rep where={"Ngữ pháp > Tính từ & Trạng từ > cặp "+a+" / "+b} content={["Nghĩa: "+vi,ea+" - "+va,eb+" - "+vb]}/>
+   {[["Tính từ + danh từ",ea,va],["Động từ + trạng từ",eb,vb]].map(([l,e,v])=><div key={l} className="space-y-1"><p className="text-sm font-bold">{l}</p><p className="ru">{e}</p><p className="mute text-sm">{v}</p><Say t={e}/></div>)}</div>)}</div>
+  <h2 className="ru text-xl pt-2">Bài tập điền từ</h2>
+  {FILL.map(([q,o,why,full],i)=><div key={i} className="box p-4 space-y-2">
+   <p className="ru text-lg">{i+1}. {q}</p><Rep where={"Ngữ pháp > Tính từ & Trạng từ > bài tập "+(i+1)} content={["Câu: "+q,"Lựa chọn: "+set[i].join(", "),"Đã chọn: "+(sel[i]||"(chưa chọn)"),"Đáp án: "+o[0],"Giải thích: "+why,"Câu đầy đủ: "+full]}/>
+   <div className="flex flex-wrap gap-2">{set[i].map(x=><button key={x} className="btn" disabled={sel[i]!==undefined} onClick={()=>pickOne(i,x)} style={sel[i]!==undefined&&(x===o[0]||x===sel[i])?{borderColor:x===o[0]?"var(--ok)":"var(--red)",borderWidth:2}:{}}>{x}</button>)}</div>
+   {sel[i]!==undefined&&<div className="space-y-2" aria-live="polite"><p className="font-bold" style={{color:sel[i]===o[0]?"var(--ok)":"var(--red)"}}>{sel[i]===o[0]?"Đúng rồi!":"Chưa đúng. Đáp án: "+o[0]}</p><p className="text-sm">{why}</p><p className="ru">{full}</p><Say t={full}/></div>}</div>)}
+  <button className="btn" onClick={()=>setSel({})}><RotateCcw size={16}/>Làm lại bài tập</button>
+ </div>
+}
+
+let report=()=>{},curSub=0;
+const Rep=({where,content})=><button type="button" className="inline-flex items-center gap-1 text-xs mute self-end min-h-[40px] px-2 underline shrink-0" onClick={e=>{e.preventDefault();e.stopPropagation();report({where:typeof where==="function"?where():where,content})}}><Flag size={14}/>Báo lỗi</button>;
+const KINDS=["Sai trọng âm","Phát âm lỗi / không kêu","Sai nghĩa / giải thích","Sai đáp án / đuôi cách","Lỗi hiển thị","Khác"];
+const device=()=>{
+ let voice="trình duyệt không hỗ trợ";
+ try{const v=window.speechSynthesis.getVoices();voice=!v.length?"chưa xác định":v.some(x=>x.lang.toLowerCase().startsWith("ru"))?"có":"không"}catch(e){}
+ return "Thiết bị: "+navigator.userAgent.replace("Mozilla/5.0 ","").replace("(KHTML, like Gecko) ","").slice(0,160)+"\nGiọng ru-RU: "+voice;
+};
+const legacyCopy=t=>{let a,ok=false;try{a=document.createElement("textarea");a.value=t;a.readOnly=true;a.style.cssText="position:fixed;top:0;left:0;opacity:0";document.body.appendChild(a);a.select();a.setSelectionRange(0,t.length);ok=document.execCommand("copy")}catch(e){}if(a)a.remove();return ok};
+function Report({ctx,close}){
+ const [kinds,setKinds]=useState([]),[note,setNote]=useState(""),[state,setState]=useState("");
+ const box=React.useRef();
+ const text=["BÁO LỖI - Học tiếng Nga","Vị trí: "+ctx.where,"Nội dung đang xem:",...ctx.content,"Loại lỗi: "+(kinds.join(", ")||"(chưa chọn)"),"Ghi chú: "+(note.trim()||"(không có)"),device()].join("\n");
+ useEffect(()=>{const k=e=>e.key==="Escape"&&close();addEventListener("keydown",k);return()=>removeEventListener("keydown",k)},[]);
+ useEffect(()=>{if(state==="manual"&&box.current){box.current.focus();box.current.select()}},[state]);
+ const copy=async()=>{try{await navigator.clipboard.writeText(text);setState("ok")}catch(e){setState(legacyCopy(text)?"ok":"manual")}};
+ return <div className="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-3" style={{background:"rgba(0,0,0,.5)",paddingBottom:"calc(12px + env(safe-area-inset-bottom, 0px))"}} onClick={close}>
+  <div role="dialog" aria-modal="true" aria-label="Báo lỗi" className="box w-full max-w-md p-4 space-y-3 overflow-y-auto" style={{maxHeight:"85vh"}} onClick={e=>e.stopPropagation()}>
+   <div className="flex justify-between items-center"><h2 className="font-bold">Báo lỗi</h2><button className="btn" onClick={close} aria-label="Đóng"><X size={16}/></button></div>
+   <p className="text-sm mute">{ctx.where}</p>
+   <div className="flex flex-wrap gap-2">{KINDS.map(k=><button key={k} aria-pressed={kinds.includes(k)} className={"btn text-sm "+(kinds.includes(k)?"sel":"")} onClick={()=>{setKinds(kinds.includes(k)?kinds.filter(x=>x!==k):[...kinds,k]);setState("")}}>{k}</button>)}</div>
+   <textarea rows="2" className="w-full box p-2 text-base" style={{color:"var(--ink)"}} placeholder="Ghi chú ngắn (không bắt buộc)" value={note} onChange={e=>{setNote(e.target.value);setState("")}}/>
+   <button className="btn on w-full" onClick={copy}>Sao chép báo lỗi</button>
+   <p role="status" className="text-sm" style={{color:state==="ok"?"var(--ok)":"var(--red)"}}>{state==="ok"?"Đã sao chép — dán gửi lại nhé!":state==="manual"?"Không sao chép tự động được. Hãy nhấn giữ vào ô dưới để sao chép.":""}</p>
+   {state==="manual"&&<textarea ref={box} readOnly rows="8" className="w-full box p-2 text-sm" style={{color:"var(--ink)"}} value={text}/>}
+  </div></div>
+}
+
+// mỗi dòng: "tiếng Nga|nghĩa"
+const Group=({title,note,rows})=><div className="box p-4 space-y-3">
+ <div className="flex justify-between items-start gap-2"><h3 className="font-bold">{title}</h3><Rep where={()=>"Ngữ pháp > "+SUBS[curSub]+" > "+title} content={[...(note?["Giải thích: "+note]:[]),...rows.map(r=>r.replace("|"," - "))]}/></div>{note&&<p className="text-sm mute">{note}</p>}
+ {rows.map(r=>{const [ru,vi]=r.split("|");return <div key={r} className="flex flex-wrap justify-between items-center gap-2 border-t pt-2" style={{borderColor:"var(--line)"}}><div><p className="ru text-lg">{ru}</p><p className="mute text-sm">{vi}</p></div><Say t={ru}/></div>})}</div>;
+const G=list=><div className="grid gap-3 sm:grid-cols-2 items-start">{list.map(([t,n,r])=><Group key={t} title={t} note={n} rows={r}/>)}</div>;
+
+const Gender=()=>G([
+["Giống đực (он, мой)","Đuôi phụ âm, -й, và một số từ đuôi -ь.",["студе́нт|sinh viên (phụ âm)","музе́й|bảo tàng (-й)","учи́тель|giáo viên (-ь)"]],
+["Giống cái (она́, моя́)","Đuôi -а, -я, và nhiều từ đuôi -ь.",["кни́га|quyển sách (-а)","неде́ля|tuần (-я)","тетра́дь|quyển vở (-ь)"]],
+["Giống trung (оно́, моё)","Đuôi -о, -е, -ё, -мя.",["окно́|cửa sổ (-о)","мо́ре|biển (-е)","ружьё|súng săn (-ё)"]],
+["Ngoại lệ: đuôi -а/-я nhưng giống đực","Từ chỉ nam giới theo giống tự nhiên.",["мой па́па|bố tôi","мой дя́дя|chú tôi","мой де́душка|ông tôi","э́тот мужчи́на|người đàn ông này"]],
+["Ngoại lệ khác","Từ đuôi -ь phải học thuộc giống.",["моё вре́мя|thời gian của tôi (trung)","моё и́мя|tên của tôi (trung)","чёрный ко́фе|cà phê đen (đực; văn nói đôi khi dùng trung)","оди́н день|một ngày (đực)","моя́ мать|mẹ tôi (cái)"]]]);
+
+const PRON=["я","ты","он, она́","мы","вы","они́"],PRON_VI=["tôi","bạn","anh ấy, cô ấy","chúng tôi","các bạn","họ"];
+// 6 ngôi từ chuỗi dạng chia
+const conj=(title,note,forms,vi)=>[title,note,forms.split(" ").map((f,i)=>PRON[i]+" "+f+"|"+PRON_VI[i]+" "+vi)];
+const Part=({title,note,children})=><div className="space-y-2"><h3 className="font-bold pt-2">{title}</h3>{note&&<p className="text-sm mute">{note}</p>}{children}</div>;
+const VerbsMore=()=><>
+ <Part title="1. Đổi phụ âm gốc & động từ bất quy tắc" note="Nhóm II: phụ âm thường chỉ đổi ở ngôi «я» (б thành бл). Nhóm I: khi đã đổi (с thành ш) thì đổi ở cả 6 ngôi.">{G([
+  conj("писа́ть (viết) · nhóm I","с đổi thành ш ở cả 6 ngôi.","пишу́ пи́шешь пи́шет пи́шем пи́шете пи́шут","viết"),
+  conj("люби́ть (yêu, thích) · nhóm II","б thành бл, chỉ ở ngôi «я».","люблю́ лю́бишь лю́бит лю́бим лю́бите лю́бят","thích"),
+  conj("хоте́ть (muốn) · bất quy tắc","Số ít theo nhóm I, đổi т thành ч; số nhiều theo nhóm II, giữ т.","хочу́ хо́чешь хо́чет хоти́м хоти́те хотя́т","muốn"),
+  conj("мочь (có thể) · nhóm I","г ở «я», «они́»; đổi thành ж ở các ngôi còn lại.","могу́ мо́жешь мо́жет мо́жем мо́жете мо́гут","có thể")])}</Part>
+ <Part title="2. Động từ phản thân (-ся / -сь)" note="Sau phụ âm, й hoặc ь dùng -ся (у́чится, учи́ться); sau nguyên âm dùng -сь (учу́сь, встреча́юсь). Đuôi -тся, -ться đọc như [ца].">{G([
+  conj("учи́ться (học) · nhóm II","","учу́сь у́чишься у́чится у́чимся у́читесь у́чатся","học"),
+  conj("встреча́ться (gặp gỡ) · nhóm I","","встреча́юсь встреча́ешься встреча́ется встреча́емся встреча́етесь встреча́ются","gặp gỡ")])}</Part>
+ <Part title="3. Thì tương lai (2 cách tạo)">{G([
+  conj("НСВ: бу́ду + nguyên mẫu","Quá trình hoặc lặp lại.","бу́ду_чита́ть бу́дешь_чита́ть бу́дет_чита́ть бу́дем_чита́ть бу́дете_чита́ть бу́дут_чита́ть","sẽ đọc"),
+  conj("СВ: chia trực tiếp như hiện tại","Có kết quả trọn vẹn.","прочита́ю прочита́ешь прочита́ет прочита́ем прочита́ете прочита́ют","sẽ đọc xong")].map(([t,n,r])=>[t,n,r.map(x=>x.replace("_"," "))]))}</Part>
+ <Part title="4. Mệnh lệnh thức: thân mật (ты) và lịch sự (вы)" note="Dạng «вы» thêm -те, dùng cho người lạ, người lớn tuổi hoặc nhiều người. Thêm «пожа́луйста» để nhẹ nhàng hơn.">{G([
+  ["чита́ть (đọc)","",["чита́й|đọc đi (ты)","чита́йте|xin hãy đọc (вы)"]],
+  ["говори́ть (nói)","",["говори́|nói đi (ты)","говори́те|xin hãy nói (вы)"]],
+  ["писа́ть (viết)","",["пиши́|viết đi (ты)","пиши́те|xin hãy viết (вы)"]],
+  ["слу́шать (nghe)","",["слу́шай|nghe này (ты)","слу́шайте|xin hãy nghe (вы)"]]])}</Part>
+</>;
+
+const Verbs=()=><div className="space-y-3">{G([
+["Nhóm I: чита́ть (đọc)","Đuôi: -ю, -ешь, -ет, -ем, -ете, -ют.",["я чита́ю|tôi đọc","ты чита́ешь|bạn đọc","он, она́ чита́ет|anh ấy, cô ấy đọc","мы чита́ем|chúng tôi đọc","вы чита́ете|các bạn đọc","они́ чита́ют|họ đọc"]],
+["Nhóm II: говори́ть (nói)","Đuôi: -ю, -ишь, -ит, -им, -ите, -ят. Phần lớn động từ -ить thuộc nhóm này.",["я говорю́|tôi nói","ты говори́шь|bạn nói","он, она́ говори́т|anh ấy, cô ấy nói","мы говори́м|chúng tôi nói","вы говори́те|các bạn nói","они́ говоря́т|họ nói"]],
+["Quá khứ: chia theo giống và số","Thường bỏ -ть, thêm -л, -ла, -ло, -ли. Không chia theo ngôi: «я» là nam dùng -л, là nữ dùng -ла.",["он чита́л|anh ấy đã đọc (-л)","она́ чита́ла|cô ấy đã đọc (-ла)","ра́дио говори́ло|đài đã nói (-ло)","они́ говори́ли|họ đã nói (-ли)","вы чита́ли|bạn (lịch sự), các bạn đã đọc (-ли)"]]])}<VerbsMore/></div>;
+
+const POS=[["мой","моя́","моё","мои́","của tôi"],["твой","твоя́","твоё","твои́","của bạn"],["наш","на́ша","на́ше","на́ши","của chúng tôi"],["ваш","ва́ша","ва́ше","ва́ши","của quý vị, các bạn"],["его́","его́","его́","его́","của anh ấy, của nó"],["её","её","её","её","của cô ấy"],["их","их","их","их","của họ"]];
+const Pronouns=()=>G([
+["Đại từ nhân xưng","Dùng làm chủ ngữ (Cách 1).",["я студе́нт|tôi là sinh viên","ты до́ма|bạn ở nhà","он учи́тель|anh ấy là giáo viên","она́ здесь|cô ấy ở đây","оно́ большо́е|nó to (vật giống trung)","мы чита́ем|chúng tôi đọc","вы говори́те|các bạn nói; ngài nói","они́ рабо́тают|họ làm việc"]],
+...POS.map(([m,f,n,pl,vi])=>[m+" ("+vi+")",m===f?"Không đổi theo giống hay số của danh từ."+(m==="его́"?" Chữ г ở đây đọc như в: [ево́].":""):"Đổi theo giống, số của vật được sở hữu, không theo người sở hữu.",[m+" дом|nhà (đực)",f+" кни́га|sách (cái)",n+" окно́|cửa sổ (trung)",pl+" кни́ги|những quyển sách (số nhiều)"]])]);
+
+// [cặp, nghĩa, ví dụ НСВ, ví dụ СВ]
+const ASPECTS=[
+["де́лать / сде́лать","làm","Я весь ве́чер де́лал уро́ки.|НСВ: Tôi làm bài suốt buổi tối.","Я уже́ сде́лал уро́ки.|СВ: Tôi làm xong bài rồi."],
+["чита́ть / прочита́ть","đọc","Она́ чита́ет ка́ждый день.|НСВ: Ngày nào cô ấy cũng đọc.","Она́ прочита́ла всю кни́гу.|СВ: Cô ấy đã đọc hết cuốn sách."],
+["писа́ть / написа́ть","viết","Он до́лго писа́л письмо́.|НСВ: Anh ấy viết thư rất lâu.","Он написа́л письмо́ и ушёл.|СВ: Anh ấy viết xong thư rồi đi."],
+["покупа́ть / купи́ть","mua","Я всегда́ покупа́ю хлеб здесь.|НСВ: Tôi luôn mua bánh mì ở đây.","Вчера́ я купи́л но́вый телефо́н.|СВ: Hôm qua tôi đã mua điện thoại mới."],
+["говори́ть / сказа́ть","nói (hai gốc khác nhau)","Мы ча́сто говори́м по-ру́сски.|НСВ: Chúng tôi hay nói tiếng Nga.","Он сказа́л «спаси́бо» и ушёл.|СВ: Anh ấy nói cảm ơn rồi đi."],
+["смотре́ть / посмотре́ть","xem","По вечера́м я смотрю́ телеви́зор.|НСВ: Buổi tối tôi hay xem tivi.","За́втра я посмотрю́ э́тот фильм.|СВ: Mai tôi sẽ xem (hết) phim này."],
+["брать / взять","lấy, mượn (hai gốc khác nhau)","Я ча́сто беру́ кни́ги в библиоте́ке.|НСВ: Tôi hay mượn sách ở thư viện.","Возьми́ зонт, пожа́луйста.|СВ: Cầm ô theo nhé."],
+["учи́ть / вы́учить","học thuộc","Я ка́ждый день учу́ слова́.|НСВ: Ngày nào tôi cũng học từ.","Я вы́учил два́дцать слов.|СВ: Tôi đã thuộc 20 từ."]];
+const Aspect=()=>G([
+["НСВ (chưa hoàn thành)","Quá trình, lặp lại; có đủ 3 thì.",["Вчера́ я чита́л.|Hôm qua tôi đọc (quá khứ).","Сейча́с я чита́ю.|Bây giờ tôi đang đọc (hiện tại).","За́втра я бу́ду чита́ть.|Mai tôi sẽ đọc (tương lai)."]],
+["СВ (hoàn thành)","Kết quả trọn vẹn; chỉ có quá khứ và tương lai, không có hiện tại.",["Я прочита́л статью́.|Tôi đã đọc xong bài báo.","Я прочита́ю статью́.|Tôi sẽ đọc xong bài báo."]],
+...ASPECTS.map(([t,vi,a,b])=>[t,"Nghĩa: "+vi,[t.replace(" / ",", ")+"|НСВ, СВ",a,b]])]);
+
+const Motion=()=>G([
+["Đi bộ: идти́ / ходи́ть","идти́: một chiều, đang đi. ходи́ть: khứ hồi hoặc thường xuyên.",["идти́: я иду́, ты идёшь, они́ иду́т|một chiều","ходи́ть: я хожу́, ты хо́дишь, они́ хо́дят|khứ hồi, thường xuyên"]],
+["Đi phương tiện: е́хать / е́здить","е́хать: một chiều, đang đi. е́здить: khứ hồi hoặc thường xuyên.",["е́хать: я е́ду, ты е́дешь, они́ е́дут|một chiều","е́здить: я е́зжу, ты е́здишь, они́ е́здят|khứ hồi, thường xuyên"]],
+["Cách 4 hay Cách 6?","Hướng đến (куда́?): в/на + Cách 4. Nơi chốn (где?): в/на + Cách 6.",["в шко́лу|đến trường (Cách 4)","в шко́ле|ở trường (Cách 6)","на по́чту|đến bưu điện (Cách 4)","на по́чте|ở bưu điện (Cách 6)"]],
+["6 câu thực tế","",["Сейча́с я иду́ на рабо́ту.|Tôi đang đi bộ đến chỗ làm.","Я ка́ждый день хожу́ в университе́т.|Ngày nào tôi cũng đi bộ đến trường đại học.","Мы е́дем в Москву́ на по́езде.|Chúng tôi đang đi tàu đến Moskva.","Ле́том мы е́здим на мо́ре.|Mùa hè chúng tôi thường đi biển.","Вчера́ я ходи́л в магази́н.|Hôm qua tôi đi cửa hàng (rồi về).","Он сейча́с на рабо́те.|Anh ấy đang ở chỗ làm."]]]);
+
+// nhóm|chữ|tên|cách đọc|từ ví dụ|nghĩa (nhóm 1: giống Latinh, 2: dễ nhầm, 3: chữ riêng và dấu)
+const LETTERS=`1|Аа|а|«a»|а́вгуст|tháng Tám
+3|Бб|бэ|«b»|бана́н|quả chuối
+2|Вв|вэ|«v»|вода́|nước
+3|Гг|гэ|«g» trong «gà»|го́род|thành phố
+3|Дд|дэ|«đ»|дом|nhà
+2|Ее|е|gần «ye»|ель|cây vân sam
+2|Ёё|ё|«yô»|ёлка|cây thông
+3|Жж|жэ|«gi» uốn lưỡi, có rung|жук|bọ cánh cứng
+3|Зз|зэ|«d» giọng Bắc (z)|зонт|cái ô
+3|Ии|и|«i»|игра́|trò chơi
+3|Йй|и кра́ткое|«i» ngắn như cuối «ai»|йо́гурт|sữa chua
+1|Кк|ка|«c, k», không bật hơi|кот|con mèo
+3|Лл|эль|«l», lưỡi dày hơn|ла́мпа|đèn
+1|Мм|эм|«m»|ма́ма|mẹ
+2|Нн|эн|«n» (không phải h)|нос|mũi
+1|Оо|о|«ô» khi có trọng âm|о́сень|mùa thu
+3|Пп|пэ|«p»|па́па|bố
+2|Рр|эр|«r» rung đầu lưỡi|ры́ба|cá
+2|Сс|эс|«x»|сок|nước ép
+1|Тт|тэ|«t»|такси́|taxi
+2|Уу|у|«u»|у́тро|buổi sáng
+3|Фф|эф|«ph»|флаг|lá cờ
+2|Хх|ха|«kh»|хлеб|bánh mì
+3|Цц|цэ|«ts» đọc liền|центр|trung tâm
+3|Чч|че|gần «ch»|чай|trà
+3|Шш|ша|«s» uốn lưỡi|шко́ла|trường học
+3|Щщ|ща|«s» mềm, kéo dài|щи|súp bắp cải
+3|Ъъ|твёрдый знак|không đọc, tách âm|объе́кт|đối tượng
+3|Ыы|ы|gần «ư» pha «i»|сыр|phô mai
+3|Ьь|мя́гкий знак|không đọc, làm mềm|мать|mẹ
+3|Ээ|э|«e»|э́хо|tiếng vang
+3|Юю|ю|«yu»|ю́бка|váy
+3|Яя|я|«ya»|я́блоко|quả táo`.split("\n").map(r=>r.split("|"));
+const LF=["Tất cả","Giống Latinh","Dễ nhầm","Chữ riêng & Dấu"];
+function Alphabet(){
+ const [f,setF]=useState(0),list=LETTERS.filter(l=>!f||+l[0]===f);
+ return <div className="space-y-3">
+  <div className="box p-3 space-y-3">
+   <div className="flex justify-between items-start gap-2"><h3 className="font-bold">33 chữ cái Kirin</h3><Rep where={"Ngữ pháp > Chữ cái & Phát âm > bảng chữ cái, lọc: "+LF[f]} content={list.map(([,c,n,h,w,v])=>c+" ("+n+") "+h+": "+w+" - "+v)}/></div>
+   <div className="flex flex-wrap gap-2">{LF.map((t,i)=><button key={t} aria-pressed={f===i} onClick={()=>setF(i)} className={"btn text-sm "+(f===i?"sel":"")}>{t}</button>)}</div>
+   <p className="text-sm mute">Nút nghe đọc từ ví dụ. Cách đọc tiếng Việt chỉ là gần đúng.</p>
+   <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">{list.map(([,c,n,h,w,v])=><div key={c} className="box p-2 space-y-1 tight flex flex-col">
+    <p className="ru text-3xl" style={{color:"var(--blue)"}}>{c}</p><p className="text-xs mute">Tên: <span className="ru">{n}</span></p><p className="text-sm">{h}</p>
+    <p className="ru text-lg">{w}</p><p className="text-xs mute grow">{v}</p><Say t={w}/></div>)}</div></div>
+  <h3 className="ru text-xl pt-2">4 quy tắc đọc cần nhớ</h3>
+  {G([
+  ["1. о không nhấn đọc gần а","Hiện tượng а́канье.",["молоко́|sữa, đọc [мəлако́]","хорошо́|tốt, đọc [хəрашо́]"]],
+  ["2. е, я không nhấn đọc nhẹ","Ngắn hơn, nghe gần «i».",["весна́|mùa xuân, đọc [висна́]","язы́к|ngôn ngữ, cái lưỡi, đọc [йизы́к]"]],
+  ["3. Phụ âm cuối từ bị vô thanh hóa","б→п, в→ф, г→к, д→т, ж→ш, з→с.",["друг|bạn, cuối đọc như к","го́род|thành phố, cuối đọc như т","нож|con dao, cuối đọc như ш"]],
+  ["4. ё, dấu mềm ь, dấu cứng ъ","ё luôn mang trọng âm. ь làm mềm phụ âm trước. ъ tách phụ âm với nguyên âm sau.",["самолёт|máy bay (ё có trọng âm)","мать|mẹ (т mềm)","день|ngày (н mềm)","подъе́зд|lối vào chung cư (ъ tách âm)"]]])}
+ </div>
+}
+
+const COLS=["Giống đực","Giống trung","Giống cái"];
+// mỗi cách: [đuôi tính từ đực, trung, cái], [мой, моё, моя́]
+const DECL=[
+[["-ый, -ий, -о́й","-ое, -ее","-ая, -яя"],["мой","моё","моя́"]],
+[["-ого, -его","-ого, -его","-ой, -ей"],["моего́","моего́","мое́й"]],
+[["-ому, -ему","-ому, -ему","-ой, -ей"],["моему́","моему́","мое́й"]],
+[["vật: như C1; người, con vật: như C2","-ое, -ее","-ую, -юю"],["мой / моего́","моё","мою́"]],
+[["-ым, -им","-ым, -им","-ой, -ей"],["мои́м","мои́м","мое́й"]],
+[["-ом, -ем","-ом, -ем","-ой, -ей"],["моём","моём","мое́й"]]];
+// "gốc~đuôi"
+const PHRASES=[
+["мой но́вый телефо́н",["мо~й но́в~ый телефо́н","мо~его́ но́в~ого телефо́н~а","мо~ему́ но́в~ому телефо́н~у","мо~й но́в~ый телефо́н","мо~и́м но́в~ым телефо́н~ом","о мо~ём но́в~ом телефо́н~е"]],
+["моя́ но́вая кни́га",["мо~я́ но́в~ая кни́г~а","мо~е́й но́в~ой кни́г~и","мо~е́й но́в~ой кни́г~е","мо~ю́ но́в~ую кни́г~у","мо~е́й но́в~ой кни́г~ой","о мо~е́й но́в~ой кни́г~е"]],
+["моё большо́е окно́",["мо~ё больш~о́е окн~о́","мо~его́ больш~о́го окн~а́","мо~ему́ больш~о́му окн~у́","мо~ё больш~о́е окн~о́","мо~и́м больш~и́м окн~о́м","о мо~ём больш~о́м окн~е́"]]];
+const plain=t=>t.replace(/~/g,"");
+const Marked=({t})=>t.split(" ").map((w,i)=>{const [a,b]=w.split("~");return <React.Fragment key={i}>{a}{b&&<span style={{color:"var(--red)",borderBottom:"2px solid"}}>{b}</span>}{" "}</React.Fragment>});
+
+function Phrases(){
+ const [p,setP]=useState(0),[name,forms]=PHRASES[p];
+ return <div className="space-y-3">
+  <div className="box p-3 space-y-2">
+   <div className="flex justify-between items-start gap-2"><h3 className="font-bold">Đuôi 6 cách số ít</h3><Rep where="Ngữ pháp > Biến cách cụm từ > bảng đuôi" content={DECL.map(([a,m],i)=>CASES[i][0]+": "+COLS.map((c,k)=>c+" "+a[k]+" / "+m[k]).join("; "))}/></div>
+   <p className="text-xs mute">Dòng trên: đuôi tính từ. Dòng dưới: đại từ sở hữu мой, моё, моя́.</p>
+   <div className="grid grid-cols-3 gap-1 text-xs font-bold text-center">{COLS.map(c=><p key={c}>{c}</p>)}</div>
+   {DECL.map(([a,m],i)=><div key={i} className="border-t pt-2 space-y-1" style={{borderColor:"var(--line)"}}>
+    <p className="text-sm"><b>{CASES[i][0]}</b> <span className="ru mute">{CASES[i][1]}</span></p>
+    <div className="grid grid-cols-3 gap-1 text-center">{a.map((x,k)=><div key={k}><p className={"ru "+(x.startsWith("vật")?"text-xs":"text-sm")} style={{color:"var(--red)"}}>{x}</p><p className="ru">{m[k]}</p></div>)}</div></div>)}
+   <p className="text-sm mute">Biến thể: thân mềm dùng -ий, -его, -ему, -яя, -юю. Sau г, к, х, ж, ч, ш, щ viết и thay ы. Sau ж, ч, ш, щ, đuôi không mang trọng âm viết е thay о (хоро́шего).</p>
+  </div>
+  <h3 className="ru text-xl pt-2">Ghép cụm từ qua 6 cách</h3>
+  <div className="flex flex-wrap gap-2">{PHRASES.map(([n],i)=><button key={n} aria-pressed={p===i} onClick={()=>setP(i)} className={"btn text-sm ru "+(p===i?"sel":"")}>{n}</button>)}</div>
+  {p===0&&<p className="box p-3 text-sm">Với danh từ giống đực động vật, Cách 4 giống Cách 2: <span className="ru">я ви́жу моего́ ста́рого дру́га</span> (từ <span className="ru">мой ста́рый друг</span>). <Say t="Я ви́жу моего́ ста́рого дру́га."/></p>}
+  {forms.map((t,i)=><div key={p+"-"+i} className="box p-3 space-y-2">
+   <div className="flex justify-between items-start gap-2"><p className="text-sm"><b>{CASES[i][0]}</b> <span className="ru mute">{CASES[i][1]}</span></p><Rep where={"Ngữ pháp > Biến cách cụm từ > "+name+" > "+CASES[i][0]} content={["Cụm từ: "+plain(t),"Tên cách: "+CASES[i][1]]}/></div>
+   <p className="ru text-xl"><Marked t={t}/></p><Say t={plain(t)}/></div>)}
+  <div className="box p-3 space-y-2">
+   <div className="flex justify-between items-start gap-2"><h3 className="font-bold">его́, её, их không đổi</h3><Rep where="Ngữ pháp > Biến cách cụm từ > его́, её, их" content={["его́ но́вый телефо́н - о его́ но́вом телефо́не","её но́вая кни́га - без её но́вой кни́ги","их большо́е окно́ - к их большо́му окну́"]}/></div>
+   <p className="text-sm mute">Ba từ này giữ nguyên ở cả 6 cách, chỉ tính từ và danh từ đổi đuôi. Chữ г trong его́ đọc như в.</p>
+   {["его́ но́вый телефо́н","о его́ но́вом телефо́не","её но́вая кни́га","без её но́вой кни́ги","их большо́е окно́","к их большо́му окну́"].map(t=><div key={t} className="flex flex-wrap justify-between items-center gap-2"><p className="ru">{t}</p><Say t={t}/></div>)}
+  </div>
+ </div>
+}
+
+// mỗi lượt: "nhân vật|câu tiếng Nga|bản dịch"
+const DIALOGS=[
+["Làm quen nhẹ nhàng",["А́нна|Приве́т! Как тебя́ зову́т?|Chào bạn! Bạn tên là gì?","Минь|Меня́ зову́т Минь. А тебя́?|Mình tên là Minh. Còn bạn?","А́нна|Я А́нна. Ты у́чишься и́ли рабо́таешь?|Mình là Anna. Bạn đang đi học hay đi làm?","Минь|Я учу́сь в университе́те. А ты?|Mình học đại học. Còn bạn?","А́нна|Я рабо́таю в шко́ле. О́чень прия́тно!|Mình làm ở trường học. Rất vui được gặp bạn!"]],
+["Ở quán cà phê",["Бари́ста|Здра́вствуйте! Что вы хоти́те?|Xin chào! Quý khách muốn dùng gì?","Ли|Оди́н ко́фе с молоко́м, пожа́луйста.|Cho tôi một cà phê sữa.","Бари́ста|Большо́й и́ли ма́ленький?|Ly lớn hay ly nhỏ?","Ли|Ма́ленький. Ско́лько с меня́?|Ly nhỏ. Hết bao nhiêu ạ?","Бари́ста|Две́сти рубле́й, пожа́луйста.|Dạ 200 rúp ạ."]],
+["Hỏi đường ngắn",["Ми́на|Извини́те, где метро́?|Xin lỗi, ga tàu điện ngầm ở đâu ạ?","Прохо́жий|Иди́те пря́мо, пото́м напра́во.|Đi thẳng, rồi rẽ phải.","Ми́на|А где кни́жный магази́н?|Còn hiệu sách ở đâu ạ?","Прохо́жий|Он ря́дом с метро́.|Nó ở ngay cạnh ga tàu điện ngầm.","Ми́на|Спаси́бо большо́е!|Cảm ơn nhiều ạ!"]]];
+const Dialogs=()=><div className="space-y-3">{DIALOGS.map(([title,turns])=><div key={title} className="box p-4 space-y-3">
+ <div className="flex justify-between items-start gap-2"><h3 className="font-bold">{title}</h3><Rep where={"Ngữ pháp > Hội thoại > "+title} content={turns.map(t=>{const [who,ru,vi]=t.split("|");return who+": "+ru+" - "+vi})}/></div>
+ {turns.map(t=>{const [who,ru,vi]=t.split("|");return <div key={t} className="border-t pt-3 space-y-1" style={{borderColor:"var(--line)"}}><p className="ru text-sm font-semibold" style={{color:"var(--ok)"}}>{who}</p><p className="ru text-lg">{ru}</p><p className="mute text-sm">{vi}</p><Say t={ru}/></div>})}
+</div>)}</div>;
+
+// [câu, nghĩa, mẹo phát âm]
+const TALK=[
+["Приве́т! Как дела́?","Chào! Bạn khỏe không?","р rung đầu lưỡi; и trong «приве́т» đọc ngắn."],
+["Меня́ зову́т А́нна.","Tôi tên là Anna.","е trong «меня́» không nhấn, đọc gần «и»."],
+["О́чень прия́тно!","Rất vui được gặp bạn!","р rung nhẹ; о cuối của «прия́тно» đọc yếu."],
+["Повтори́те, пожа́луйста.","Làm ơn nhắc lại.","о trong «повтори́те» đọc gần а; «пожа́луйста» đọc lướt [пажа́луста]."],
+["Я не понима́ю.","Tôi không hiểu.","о trong «понима́ю» đọc gần а."],
+["Ско́лько э́то сто́ит?","Cái này giá bao nhiêu?","о́ đầu từ đọc rõ, о cuối «ско́лько» đọc yếu."],
+["Где нахо́дится метро́?","Ga tàu điện ngầm ở đâu?","«-дится» đọc như [-дица]; р trong «метро́» rung."],
+["Мо́жно мне ко́фе с молоко́м?","Cho tôi cà phê sữa được không?","«молоко́»: chỉ о cuối đọc rõ, [мəлако́]."]];
+const MIC_HELP="Không dùng được micro ở khung này. Hãy mở link https của ứng dụng bằng Chrome hoặc Safari và cho phép micro.";
+const norm=t=>t.toLowerCase().replace(/\u0301/g,"").replace(/ё/g,"е").replace(/[^а-яa-z0-9]+/g," ").trim();
+const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+let stopActive=()=>{};
+
+function TalkItem({i,ru,vi,tip}){
+ const [state,setState]=useState("idle"),[url,setUrl]=useState(""),[msg,setMsg]=useState(""),[heard,setHeard]=useState("");
+ const rec=React.useRef(null),sr=React.useRef(null),alive=React.useRef(true),last=React.useRef("");
+ const stop=()=>{try{if(rec.current&&rec.current.state!=="inactive")rec.current.stop()}catch(e){}try{sr.current&&sr.current.abort()}catch(e){}};
+ useEffect(()=>{alive.current=true;return()=>{alive.current=false;stop();if(last.current)URL.revokeObjectURL(last.current)}},[]);
+ const begin=()=>{stopActive();stopActive=stop;try{window.speechSynthesis.cancel()}catch(e){}setMsg("")};
+ const record=async()=>{
+  begin();let stream;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia||!window.MediaRecorder)return setMsg(MIC_HELP);
+  setState("wait");
+  try{
+   stream=await navigator.mediaDevices.getUserMedia({audio:true});
+   const release=()=>stream.getTracks().forEach(t=>t.stop());
+   if(!alive.current)return release();
+   const r=new MediaRecorder(stream),chunks=[];rec.current=r;
+   r.ondataavailable=e=>chunks.push(e.data);
+   r.onstop=()=>{release();if(!alive.current)return;if(last.current)URL.revokeObjectURL(last.current);last.current=URL.createObjectURL(new Blob(chunks,{type:r.mimeType}));setUrl(last.current);setState("idle")};
+   r.start();setState("rec");setTimeout(()=>{if(r.state!=="inactive")r.stop()},30000);
+  }catch(e){if(stream)stream.getTracks().forEach(t=>t.stop());setState("idle");setMsg(e&&e.name==="NotFoundError"?"Không tìm thấy micro trên thiết bị.":MIC_HELP)}
+ };
+ const play=()=>{try{new Audio(url).play().catch(()=>setMsg("Không phát lại được bản ghi."))}catch(e){setMsg("Không phát lại được bản ghi.")}};
+ const listen=()=>{
+  begin();setHeard("");
+  try{
+   const r=new Recognition();sr.current=r;r.lang="ru-RU";let done=false;
+   r.onresult=e=>{done=true;setHeard(e.results[0][0].transcript)};
+   r.onerror=e=>{done=true;if(e.error==="aborted")return;setMsg(e.error==="no-speech"?"Chưa nghe thấy giọng nói, hãy thử lại.":e.error==="language-not-supported"?"Trình duyệt này chưa hỗ trợ nhận diện giọng ru-RU":e.error==="network"?"Nhận diện cần kết nối mạng.":MIC_HELP)};
+   r.onend=()=>{if(!alive.current)return;setState("idle");if(!done)setMsg("Chưa nhận được chữ nào, hãy thử lại.")};
+   r.start();setState("listen");
+  }catch(e){setState("idle");setMsg("Trình duyệt này chưa hỗ trợ nhận diện giọng ru-RU")}
+ };
+ const match=heard&&norm(heard)===norm(ru);
+ return <div className="box p-4 space-y-2">
+  <div className="flex justify-between items-start gap-2"><p className="ru text-xl min-w-0">{ru}</p><Rep where={"Ngữ pháp > Luyện nói > câu "+(i+1)} content={["Câu: "+ru,"Nghĩa: "+vi,"Mẹo: "+tip,"Máy nghe được: "+(heard||"(chưa có)"),"Thông báo: "+(msg||"(không có)")]}/></div>
+  <p className="mute text-sm">{vi}</p><p className="text-sm">Mẹo: {tip}</p>
+  <Say t={ru}/>
+  <div className="flex flex-wrap gap-2">
+   {state==="rec"?<button className="btn on text-sm" onClick={()=>rec.current.stop()}><Square size={16}/>Dừng</button>:<button className="btn text-sm" disabled={state!=="idle"} onClick={record}><Mic size={16}/>{state==="wait"?"Đang mở micro…":"Ghi âm"}</button>}
+   {url&&state!=="rec"&&<button className="btn text-sm slow" onClick={play}><Play size={16}/>Nghe lại bản ghi</button>}
+   {Recognition&&<button className="btn text-sm" disabled={state!=="idle"} onClick={listen}>{state==="listen"?"Đang nghe…":"Thử nhận diện chữ"}</button>}
+  </div>
+  {state==="rec"&&<p role="status" className="text-sm font-semibold" style={{color:"var(--red)"}}>● Đang ghi (tối đa 30 giây)</p>}
+  {msg&&<p role="status" className="text-sm" style={{color:"var(--red)"}}>{msg}</p>}
+  {heard&&<div role="status" className="text-sm"><p>Máy nghe được: <span className="ru text-lg">{heard}</span></p><p style={{color:match?"var(--ok)":"var(--red)"}}>{match?"Khớp với câu mẫu.":"Chưa khớp hoàn toàn, hãy nghe mẫu rồi thử lại."}</p></div>}
+ </div>
+}
+const Talk=()=><div className="space-y-3">
+ {!Recognition&&<p className="text-sm mute">Trình duyệt này chưa hỗ trợ nhận diện giọng ru-RU.</p>}
+ {TALK.map(([ru,vi,tip],i)=><TalkItem key={i} i={i} ru={ru} vi={vi} tip={tip}/>)}
+</div>;
+
+// "dạng gốc|dạng 'vào...' (gốc~đuôi)|nghĩa"
+const WEEK=["понеде́льник|в понеде́льник|thứ Hai","вто́рник|во вто́рник|thứ Ba","среда́|в сре́д~у|thứ Tư (trọng âm chuyển từ -да́ lên сре́-)","четве́рг|в четве́рг|thứ Năm","пя́тница|в пя́тниц~у|thứ Sáu","суббо́та|в суббо́т~у|thứ Bảy","воскресе́нье|в воскресе́нье|Chủ nhật"];
+const MONTHS=["янва́рь|в январ~е́|tháng Một","февра́ль|в феврал~е́|tháng Hai","март|в ма́рт~е|tháng Ba","апре́ль|в апре́л~е|tháng Tư","май|в ма́~е|tháng Năm","ию́нь|в ию́н~е|tháng Sáu","ию́ль|в ию́л~е|tháng Bảy","а́вгуст|в а́вгуст~е|tháng Tám","сентя́брь|в сентябр~е́|tháng Chín","октя́брь|в октябр~е́|tháng Mười","ноя́брь|в ноябр~е́|tháng Mười một","дека́брь|в декабр~е́|tháng Mười hai"];
+const CAL=[
+["7 thứ trong tuần",WEEK,"«Vào thứ...»: в + Cách 4.",["Danh từ giống cái (среда́, пя́тница, суббо́та) đổi đuôi -а thành -у.","Thứ Ba dùng во (во вто́рник) cho dễ đọc."]],
+["12 tháng",MONTHS,"«Vào tháng...»: в + Cách 6.",["Cả 12 tháng đều là danh từ giống đực.","Tận cùng phụ âm cứng thì thêm -е (в ма́рте, в а́вгусте). Tận cùng -ь hoặc -й thì đổi thành -е.","Tháng 1, 2 và 9–12: trọng âm chuyển xuống đuôi -е́."]]];
+function Calendar(){
+ const [k,setK]=useState(0),[title,rows,rule,notes]=CAL[k];
+ const list=rows.map(r=>r.split("|"));
+ const EX=[["В сре́ду у меня́ уро́к.","Thứ Tư tôi có tiết học."],["В декабре́ уже́ хо́лодно.","Tháng Mười hai trời đã lạnh."]];
+ return <div className="space-y-3">
+  <div className="grid grid-cols-2 gap-2">{CAL.map(([t],i)=><button key={t} aria-pressed={k===i} onClick={()=>setK(i)} className={"btn text-sm "+(k===i?"sel":"")}>{t}</button>)}</div>
+  <div className="box p-4 space-y-3">
+   <div className="flex justify-between items-start gap-2"><h3 className="font-bold">{rule}</h3><Rep where={"Ngữ pháp > Thứ & Tháng > "+title} content={[rule,...notes,...list.map(([a,b,v])=>a+" - "+plain(b)+" - "+v)]}/></div>
+   <ul className="list-disc pl-5 text-sm mute">{notes.map(n=><li key={n}>{n}</li>)}</ul>
+   {list.map(([a,b,v])=><div key={a} className="border-t pt-3 space-y-1" style={{borderColor:"var(--line)"}}>
+    <p className="ru text-lg"><span className="mute">{a} → </span><Marked t={b}/></p><p className="text-sm mute">{v}</p><Say t={a+", "+plain(b)}/></div>)}
+  </div>
+  <div className="box p-4 space-y-3">
+   <div className="flex justify-between items-start gap-2"><h3 className="font-bold">Ví dụ đối chiếu</h3><Rep where="Ngữ pháp > Thứ & Tháng > ví dụ" content={EX.map(e=>e.join(" - "))}/></div>
+   {EX.map(([ru,vi])=><div key={ru} className="space-y-1"><p className="ru text-lg">{ru}</p><p className="text-sm mute">{vi}</p><Say t={ru}/></div>)}
+  </div>
+ </div>
+}
+
+const Transport=()=>G([
+["Phụ âm cứng: gắn thêm -е","Đi với е́хать / е́здить, hỏi «на чём?» (bằng gì?): на + Cách 6.",["на авто́бусе|авто́бус: xe buýt","на по́езде|по́езд: tàu hỏa","на самолёте|самолёт: máy bay","на велосипе́де|велосипе́д: xe đạp"]],
+["Đuôi -а: bỏ -а, gắn -е","",["на маши́не|маши́на: ô tô","на электри́чке|электри́чка: tàu điện ngoại ô"]],
+["Đuôi -й: bỏ -й, gắn -е","",["на трамва́е|трамва́й: tàu điện"]],
+["Từ mượn đuôi -о, -и: giữ nguyên","",["на метро́|метро́: tàu điện ngầm","на такси́|такси́: taxi"]],
+["Câu ví dụ","",["Я е́ду на рабо́ту на авто́бусе.|Tôi đi làm bằng xe buýt.","Мы ча́сто е́здим на метро́.|Chúng tôi thường đi tàu điện ngầm.","Ле́том они́ е́дут на мо́ре на по́езде.|Mùa hè họ đi biển bằng tàu hỏa."]]]);
+
+const SUBS=["Bảng 6 cách","Danh từ","Tính từ & Trạng từ","Động từ","Đại từ","Thể động từ","Chuyển động","Chữ cái & Phát âm","Biến cách cụm từ","Hội thoại","Luyện nói","Thứ & Tháng","Phương tiện"];
+function Grammar({study}){
+ const [s,setS]=useState(7);curSub=s;
+ return <div className="space-y-3">
+  <div className="flex flex-wrap gap-2">{[7,0,8,1,2,3,4,5,6,12,9,10,11].map(i=>[SUBS[i],i]).map(([t,i])=><button key={t} onClick={()=>setS(i)} aria-pressed={s===i} className={"btn text-sm "+(s===i?"sel":"")}>{t}</button>)}</div>
+  {s===7&&<Alphabet/>}{s===0&&<Cases/>}{s===8&&<Phrases/>}{s===9&&<Dialogs/>}{s===10&&<Talk/>}{s===11&&<Calendar/>}{s===1&&<Gender/>}<div hidden={s!==2}><Adj study={study}/></div>{s===3&&<Verbs/>}{s===4&&<Pronouns/>}{s===5&&<Aspect/>}{s===6&&<Motion/>}{s===12&&<Transport/>}
+ </div>
+}
+
+// lời chào theo giờ trên thiết bị: 5-11 sáng, 12-17 chiều, 18-4 tối
+const applyTheme=t=>{document.documentElement.dataset.ui=t;try{localStorage.setItem("ru-vi-theme",t)}catch(e){}dispatchEvent(new Event("tetrad-theme"))};
+const downloadsReady=window.claude&&window.claude.use?window.claude.use("downloads").catch(()=>null):null;
+
+// kiểm tra và làm sạch bản sao lưu; trả về null nếu không hợp lệ
+function parseBackup(text){
+ try{
+  const o=JSON.parse(text),g=o&&o.progress;
+  if(!o||o.app!=="tetrad-ru"||o.version!==1||!g||!Array.isArray(g.learned))return null;
+  const card=i=>Number.isInteger(i)&&i>=0&&i<CARDS.length,num=x=>Number.isFinite(x)&&x>=0;
+  const learned=[...new Set(g.learned.filter(card))],srs={};
+  Object.entries(g.srs||{}).forEach(([k,v])=>{if(card(+k)&&v&&[v.interval,v.ease,v.reps,v.dueAt].every(num))srs[+k]={interval:v.interval,ease:v.ease,reps:v.reps,dueAt:v.dueAt}});
+  learned.forEach(i=>{if(!srs[i])srs[i]={interval:1,ease:2.5,reps:1,dueAt:Date.now()+DAY}});
+  return{theme:o.theme==="dark"?"dark":"light",data:{learned,srs,reviews:num(g.reviews)?g.reviews:0,streak:num(g.streak)?g.streak:0,last:typeof g.last==="string"?g.last:""}};
+ }catch(e){return null}
+}
+
+function Backup({data,restore,close}){
+ const [msg,setMsg]=useState(null),[json,setJson]=useState(""),[paste,setPaste]=useState(""),[manual,setManual]=useState(false),[dl,setDl]=useState(null);
+ const box=React.useRef();
+ useEffect(()=>{if(downloadsReady)downloadsReady.then(d=>setDl(()=>d))},[]);
+ useEffect(()=>{const k=e=>e.key==="Escape"&&close();addEventListener("keydown",k);return()=>removeEventListener("keydown",k)},[]);
+ useEffect(()=>{if(manual&&box.current){box.current.focus();box.current.select()}},[manual]);
+ const say=(ok,text)=>setMsg({ok,text});
+ const exportFile=async()=>{
+  const text=JSON.stringify({app:"tetrad-ru",version:1,exportedAt:new Date().toISOString(),progress:data,theme:document.documentElement.dataset.ui==="dark"?"dark":"light"},null,2);
+  const filename="tetrad-backup-"+day()+".json";setJson(text);setManual(false);
+  try{
+   if(dl){await dl.save({filename,data:text});say(true,"Đã xuất file "+filename+".")}
+   else{const url=URL.createObjectURL(new Blob([text],{type:"application/json"})),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);say(true,"Đã tạo file "+filename+". Nếu không thấy file tải về, hãy dùng Sao chép JSON.")}
+  }catch(e){say(false,"Chưa lưu được file. Hãy dùng Sao chép JSON bên dưới.")}
+ };
+ const copy=async()=>{try{await navigator.clipboard.writeText(json);say(true,"Đã sao chép JSON.")}catch(e){if(legacyCopy(json))say(true,"Đã sao chép JSON.");else{setManual(true);say(false,"Không sao chép tự động được. Hãy nhấn giữ ô bên dưới để sao chép.")}}};
+ const importText=text=>{
+  const b=parseBackup(text);
+  if(!b)return say(false,"File hoặc chuỗi JSON không hợp lệ. Tiến độ hiện tại được giữ nguyên.");
+  const kept=restore(b),n=Object.keys(b.data.srs).length;
+  setPaste("");setJson("");setManual(false);
+  say(true,"Đã khôi phục "+n+" thẻ."+(kept?"":" Trình duyệt không cho lưu, tiến độ chỉ giữ đến khi đóng ứng dụng."));
+ };
+ const pickFile=async e=>{const input=e.target,f=input.files[0];if(!f)return;try{importText(await f.text())}catch(x){say(false,"Không đọc được file.")}input.value=""};
+ const area="w-full box p-2 text-base";
+ return <div className="fixed inset-0 z-20 flex items-end sm:items-center justify-center p-3" style={{background:"rgba(0,0,0,.5)",paddingBottom:"calc(12px + env(safe-area-inset-bottom, 0px))"}} onClick={close}>
+  <div role="dialog" aria-modal="true" aria-label="Sao lưu tiến độ" className="box w-full max-w-md p-4 space-y-3 overflow-y-auto" style={{maxHeight:"85vh"}} onClick={e=>e.stopPropagation()}>
+   <div className="flex justify-between items-center"><h2 className="font-bold">Sao lưu tiến độ</h2><button className="btn" onClick={close} aria-label="Đóng"><X size={16}/></button></div>
+   {msg&&<p role="status" className="box p-2 text-sm font-semibold" style={{color:msg.ok?"var(--ok)":"var(--red)"}}>{msg.text}</p>}
+   <button className="btn on w-full" onClick={exportFile}><Download size={16}/>Xuất file JSON</button>
+   {json&&<button className="btn w-full" onClick={copy}>Sao chép JSON</button>}
+   {manual&&<textarea ref={box} readOnly rows="5" className={area} style={{color:"var(--ink)"}} value={json}/>}
+   <div className="border-t pt-3 space-y-2" style={{borderColor:"var(--line)"}}>
+    <h3 className="font-bold">Nhập file JSON</h3>
+    <p className="text-sm mute">Khôi phục sẽ ghi đè tiến độ hiện tại.</p>
+    <input type="file" accept=".json,application/json" onChange={pickFile} className="w-full text-sm" aria-label="Chọn file sao lưu"/>
+    <textarea rows="3" className={area} style={{color:"var(--ink)"}} placeholder="Hoặc dán chuỗi JSON vào đây" value={paste} onChange={e=>setPaste(e.target.value)}/>
+    <button className="btn w-full" disabled={!paste.trim()} onClick={()=>importText(paste)}><Upload size={16}/>Khôi phục từ chuỗi đã dán</button>
+   </div>
+  </div></div>
+}
+
+function ThemeToggle(){
+ const [dark,setDark]=useState(()=>document.documentElement.dataset.ui==="dark");
+ useEffect(()=>{const f=()=>setDark(document.documentElement.dataset.ui==="dark");addEventListener("tetrad-theme",f);return()=>removeEventListener("tetrad-theme",f)},[]);
+ const toggle=()=>applyTheme(dark?"light":"dark");
+ const Icon=dark?Sun:Moon;
+ return <button type="button" onClick={toggle} className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg border" style={{borderColor:"var(--line)",background:"var(--card)",color:"var(--mute)"}} aria-label={dark?"Chuyển sang nền sáng":"Chuyển sang nền tối"}><Icon size={18}/></button>
+}
+function Greeting(){
+ const [h,setH]=useState(()=>new Date().getHours());
+ useEffect(()=>{const t=setInterval(()=>setH(new Date().getHours()),60000);return()=>clearInterval(t)},[]);
+ const [ru,vi]=h>=5&&h<12?["До́брое у́тро!","Chào buổi sáng, ôn vài thẻ nhé."]:h>=12&&h<18?["До́брый день!","Chào buổi chiều, giữ nhịp học nào."]:["До́брый ве́чер!","Buổi tối yên tĩnh, lật nhẹ vài từ nhé."];
+ return <div className="flex items-center gap-2 text-sm">
+  <p className="min-w-0"><span className="ru font-semibold">{ru}</span> {vi}</p>
+  <button type="button" className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg border" style={{borderColor:"var(--line)",color:"var(--blue)",background:"var(--card)"}} onClick={()=>speak(ru,1)} aria-label={"Nghe lời chào "+ru}><Volume2 size={16}/></button></div>
+}
+
+function App(){
+ const [tab,setTab]=useState(0),[data,setData]=useState(load),[msg,setMsg]=useState(""),[rep,setRep]=useState(null),[backup,setBackup]=useState(false),[ver,setVer]=useState(0);
+ const restore=b=>{let kept=true;try{localStorage.setItem(KEY,JSON.stringify(b.data))}catch(e){kept=false}applyTheme(b.theme);setData(b.data);setVer(v=>v+1);return kept};
+ report=setRep;
+ useEffect(()=>{notify=setMsg;try{window.speechSynthesis.getVoices()}catch(e){}},[]);
+ useEffect(()=>save(data),[data]);
+ // luyện tập gọi study(null): chỉ tính lượt ôn và chuỗi ngày
+ const study=(id,grade)=>setData(d=>{
+  const next={...d,reviews:d.reviews+1,streak:d.last===day()?d.streak:d.last===day(1)?d.streak+1:1,last:day()};
+  if(id===null)return next;
+  const card=schedule(d.srs[id],grade),others=d.learned.filter(i=>i!==id);
+  return{...next,srs:{...d.srs,[id]:card},learned:card.reps>0?[...others,id]:others};
+ });
+ const streak=d=>d.last===day()||d.last===day(1)?d.streak:0;
+ return <main className="max-w-2xl mx-auto p-4 space-y-4">
+  <header className="space-y-2"><div>
+   <div className="flex items-center justify-between gap-2"><h1 className="ru text-3xl leading-snug" style={{color:"var(--blue)"}}>Тетра́дь</h1><div className="flex gap-2"><button type="button" onClick={()=>setBackup(true)} className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg border" style={{borderColor:"var(--line)",background:"var(--card)",color:"var(--mute)"}} aria-label="Sao lưu tiến độ"><Database size={18}/></button><ThemeToggle/></div></div>
+   <p className="text-xs mute">Sổ tay tiếng Nga · Vy Thảo Ngọc</p>
+   <Greeting/></div>
+   <div className="box px-3 py-2 space-y-2"><p className="text-sm flex flex-wrap gap-x-4 gap-y-1"><span className="inline-flex gap-1 items-center"><Flame size={16} color="var(--red)"/>Chuỗi {streak(data)} ngày</span><span>Đã thuộc {data.learned.length}/{CARDS.length} thẻ</span><span>{data.reviews} lượt ôn</span><span>Đến hạn hôm nay: {CARDS.filter((c,i)=>isDue(data,i)).length} thẻ</span></p><div className="bar" role="progressbar" aria-label="Số thẻ đã thuộc" aria-valuemin="0" aria-valuemax={CARDS.length} aria-valuenow={data.learned.length}><div style={{width:data.learned.length/CARDS.length*100+"%"}}/></div></div></header>
+  <nav className="tabs">{[["Từ vựng",Layers],["Ngữ pháp",Table2],["Luyện tập",PencilLine]].map(([t,I],i)=><button key={t} onClick={()=>setTab(i)} aria-current={tab===i?"page":undefined} className="tab text-sm"><I size={16}/>{t}</button>)}</nav>
+  {msg&&<div role="status" className="box p-3 text-sm flex justify-between gap-2"><span>{msg}</span><button onClick={()=>setMsg("")} aria-label="Đóng"><X size={16}/></button></div>}
+  <div hidden={tab!==0}><Cards key={ver} data={data} study={study}/></div>
+  <div hidden={tab!==1}><Grammar study={study}/></div>
+  <div hidden={tab!==2}><Quiz study={study}/></div>
+ {rep&&<Report ctx={rep} close={()=>setRep(null)}/>}
+ {backup&&<Backup data={data} restore={restore} close={()=>setBackup(false)}/>}
+ </main>
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
