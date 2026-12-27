@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Тетра́дь — Sổ tay tiếng Nga</title>
 <script>try{if(localStorage.getItem("ru-vi-theme")==="dark")document.documentElement.dataset.ui="dark"}catch(e){}</script>
-<meta name="claude:search" content="Ứng dụng học tiếng Nga cho người Việt: flashcard từ vựng có trọng âm và phát âm, mục ngữ pháp (6 cách, danh từ, tính từ, động từ, đại từ), và 100 câu luyện tập theo chủ điểm. Tiến độ được lưu trên trình duyệt.">
+<meta name="claude:search" content="Ứng dụng học tiếng Nga cho người Việt: flashcard từ vựng có trọng âm và phát âm, mục ngữ pháp (6 cách, danh từ, tính từ, động từ, đại từ), và 101 câu luyện tập theo chủ điểm, cùng hội thoại nhập vai. Tiến độ được lưu trên trình duyệt.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&family=Noto+Serif:wght@400;600&display=swap">
 <script src="https://cdn.tailwindcss.com/3.4.17"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
@@ -26,13 +26,15 @@ button,input,textarea,select{font-family:inherit;letter-spacing:0;font-kerning:n
 button.ru,input.ru,textarea.ru{font-family:'RuSerif','Noto Serif',serif}
 .mute{color:var(--mute)}
 .box{background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 1px 3px rgba(60,45,20,.07)}
+.topics{scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain}
+.topics::-webkit-scrollbar{display:none}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;border:1px solid var(--line);border-radius:8px;padding:8px 14px;background:var(--card);touch-action:manipulation}
 .btn.sel{background:var(--tint);border-color:var(--blue);color:var(--blue);font-weight:700}
 .btn.on{background:var(--blue);color:var(--on);border-color:var(--blue);font-weight:600}
 .btn.slow{color:var(--ok)}
 .tight .btn{padding:6px;gap:3px}
-.tabs{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
-.tab{display:flex;align-items:center;justify-content:center;gap:6px;min-height:48px;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--mute)}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);border-bottom:1px solid var(--line)}
+.tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:48px;border-bottom:3px solid transparent;margin-bottom:-1px;color:var(--mute)}
 .tab[aria-current="page"]{color:var(--blue);border-bottom-color:var(--blue);font-weight:700}
 .word{font-size:clamp(2.25rem,10.5vw,3.5rem);line-height:1.6;max-width:100%}
 .bar{height:5px;border-radius:3px;background:var(--line);overflow:hidden}
@@ -43,7 +45,7 @@ button.ru,input.ru,textarea.ru{font-family:'RuSerif','Noto Serif',serif}
 <div id="root"><p style="padding:24px">Đang tải ứng dụng… Nếu chờ lâu, hãy kiểm tra mạng rồi tải lại trang (hoặc mở bằng Chrome).</p></div>
 <script>window.addEventListener("error",function(){var r=document.getElementById("root");if(r&&!r.querySelector("main"))r.innerHTML='<p style="padding:24px">Không tải được ứng dụng. Hãy kiểm tra mạng rồi mở lại bằng Chrome.</p>'},true);</script>
 <script type="text/babel" data-presets="react">
-const {useState,useEffect}=React;
+const {useState,useEffect,useMemo}=React;
 const {Volume2,Snail,RotateCcw,Check,Flame,Layers,Table2,PencilLine,Flag,Moon,Sun,Database,Download,Upload,Mic,Square,Play,X}=LucideReact;
 const KEY="ru-vi-progress-v1";
 const DAY=864e5;
@@ -68,39 +70,40 @@ function schedule(card,grade){
 const save=d=>{try{localStorage.setItem(KEY,JSON.stringify(d))}catch(e){}};
 const day=(back=0)=>{const d=new Date();d.setDate(d.getDate()-back);return d.toLocaleDateString("sv")};
 
-const TOPICS=["Giao tiếp hằng ngày","Trường học & công việc","Đi lại & mua sắm","Ăn uống & quán cà phê","Thời gian & Sinh hoạt hằng ngày","Gia đình & Bạn bè","Thời tiết & Bốn mùa","Đi lại & Phương tiện"];
+const TOPICS=["Giao tiếp & Trường lớp","Gia đình & Đời sống","Ăn uống & Mua sắm","Thành phố & Di chuyển","Thời gian & Thời tiết"];
 // [chủ đề, từ, loại từ, nghĩa, cách đọc, ví dụ Nga, ví dụ Việt]
+// [chủ đề 0..4, từ có dấu U+0301, loại từ, nghĩa, cách đọc, ví dụ Nga, ví dụ Việt] — luôn thêm vào cuối mảng để không làm lệch chỉ số thẻ cũ trong localStorage.
 const CARDS=[
 [0,"приве́т","thán từ","xin chào (thân mật)","Trọng âm ở ве́; и không nhấn đọc ngắn và nhẹ.","Приве́т! Как дела́?","Chào! Bạn khỏe không?"],
 [0,"спаси́бо","thán từ","cảm ơn","а đọc ngắn; о cuối đọc yếu, gần «ơ».","Спаси́бо за по́мощь!","Cảm ơn bạn đã giúp!"],
 [0,"пожа́луйста","tiểu từ","làm ơn; không có gì","о đầu đọc gần а; cả từ thường đọc lướt là [пажа́луста].","Да́йте, пожа́луйста, во́ду.","Làm ơn cho tôi nước."],
 [0,"хорошо́","trạng từ","tốt, ổn","Chỉ о cuối đọc rõ «ô»; hai о trước đọc yếu: [хəрашо́].","У меня́ всё хорошо́.","Tôi mọi thứ đều ổn."],
 [0,"до свида́ния","cụm từ","tạm biệt","до đọc liền, gần «да»: [дасвида́нья].","До свида́ния, до за́втра!","Tạm biệt, hẹn mai gặp!"],
-[1,"университе́т","danh từ, giống đực","trường đại học","и, е trước trọng âm đọc ngắn, gần «i».","Мой брат у́чится в университе́те.","Anh trai tôi học ở đại học."],
-[1,"студе́нт","danh từ, giống đực","sinh viên (nam)","у không nhấn vẫn là «u», chỉ ngắn hơn.","Он хоро́ший студе́нт.","Anh ấy là sinh viên giỏi."],
-[1,"рабо́та","danh từ, giống cái","công việc","а sau trọng âm đọc yếu, gần «ơ».","Моя́ рабо́та о́чень интере́сная.","Công việc của tôi rất thú vị."],
-[1,"учи́тель","danh từ, giống đực","giáo viên","е sau trọng âm đọc yếu, gần «i»; ль là л mềm.","Наш учи́тель говори́т ме́дленно.","Thầy của chúng tôi nói chậm."],
-[1,"кни́га","danh từ, giống cái","quyển sách","а cuối đọc yếu: [кни́гə].","Э́то интере́сная кни́га.","Đây là một quyển sách hay."],
+[0,"университе́т","danh từ, giống đực","trường đại học","и, е trước trọng âm đọc ngắn, gần «i».","Мой брат у́чится в университе́те.","Anh trai tôi học ở đại học."],
+[0,"студе́нт","danh từ, giống đực","sinh viên (nam)","у không nhấn vẫn là «u», chỉ ngắn hơn.","Он хоро́ший студе́нт.","Anh ấy là sinh viên giỏi."],
+[0,"рабо́та","danh từ, giống cái","công việc","а sau trọng âm đọc yếu, gần «ơ».","Моя́ рабо́та о́чень интере́сная.","Công việc của tôi rất thú vị."],
+[0,"учи́тель","danh từ, giống đực","giáo viên","е sau trọng âm đọc yếu, gần «i»; ль là л mềm.","Наш учи́тель говори́т ме́дленно.","Thầy của chúng tôi nói chậm."],
+[0,"кни́га","danh từ, giống cái","quyển sách","а cuối đọc yếu: [кни́гə].","Э́то интере́сная кни́га.","Đây là một quyển sách hay."],
 [2,"магази́н","danh từ, giống đực","cửa hàng","Hai а: а ngay trước trọng âm rõ hơn а đầu.","Магази́н рабо́тает до ве́чера.","Cửa hàng mở đến tối."],
-[2,"метро́","danh từ, giống trung","tàu điện ngầm","е không nhấn đọc gần «i»: [митро́].","Где ста́нция метро́?","Ga tàu điện ngầm ở đâu?"],
-[2,"биле́т","danh từ, giống đực","vé","и đọc ngắn; trọng âm ở ле́.","Мне ну́жен оди́н биле́т.","Tôi cần một vé."],
+[3,"метро́","danh từ, giống trung","tàu điện ngầm","е không nhấn đọc gần «i»: [митро́].","Где ста́нция метро́?","Ga tàu điện ngầm ở đâu?"],
+[3,"биле́т","danh từ, giống đực","vé","и đọc ngắn; trọng âm ở ле́.","Мне ну́жен оди́н биле́т.","Tôi cần một vé."],
 [2,"ско́лько","từ để hỏi","bao nhiêu","о cuối đọc yếu, gần «ơ».","Ско́лько э́то сто́ит?","Cái này giá bao nhiêu?"],
 [2,"дорого́й","tính từ","đắt; thân mến","Hai о đầu đọc yếu: [дəраго́й].","Э́то сли́шком дорого́й телефо́н.","Đây là chiếc điện thoại quá đắt."],
-[3,"кафе́","danh từ, giống trung","quán cà phê","а đọc ngắn; ф cứng, đọc gần [кафэ́].","Мы сиди́м в ма́леньком кафе́.","Chúng tôi ngồi trong một quán cà phê nhỏ."],
-[3,"ко́фе","danh từ, giống đực","cà phê","о đọc rõ; е cuối đọc yếu.","Оди́н чёрный ко́фе, пожа́луйста.","Cho tôi một cà phê đen."],
-[3,"вода́","danh từ, giống cái","nước","о đọc như а: [вада́].","Мо́жно стака́н воды́?","Cho tôi xin cốc nước được không?"],
-[3,"молоко́","danh từ, giống trung","sữa","Chỉ о cuối đọc «ô»: [мəлако́].","Я пью ко́фе с молоко́м.","Tôi uống cà phê sữa."],
-[3,"са́хар","danh từ, giống đực","đường","а thứ hai đọc yếu: [са́хəр].","Мне чай без са́хара, пожа́луйста.","Cho tôi trà không đường."],
-[3,"меню́","danh từ, giống trung","thực đơn","е không nhấn đọc gần «i».","Принеси́те, пожа́луйста, меню́.","Làm ơn mang thực đơn cho tôi."],
-[3,"официа́нт","danh từ, giống đực","người phục vụ","о đầu đọc gần а; ци đọc như [цы].","Официа́нт принёс наш зака́з.","Phục vụ đã mang món chúng tôi gọi."],
-[3,"за́втрак","danh từ, giống đực","bữa sáng","в trước т đọc như ф: [за́фтрак].","Что у вас на за́втрак?","Bữa sáng ở đây có gì?"],
-[3,"обе́д","danh từ, giống đực","bữa trưa","о đọc gần а, д cuối đọc như т: [абе́т].","Обе́д начина́ется в двена́дцать.","Bữa trưa bắt đầu lúc 12 giờ."],
-[3,"у́жин","danh từ, giống đực","bữa tối","и sau ж đọc như ы: [у́жын].","Что пригото́вить на у́жин?","Bữa tối nấu món gì?"],
-[3,"сала́т","danh từ, giống đực","món salad","а đầu đọc ngắn hơn а có trọng âm.","Я возьму́ сала́т с помидо́рами.","Tôi lấy salad cà chua."],
-[3,"бутербро́д","danh từ, giống đực","bánh mì kẹp (lát)","те đọc cứng [тэ]; д cuối đọc như т.","Бутербро́д с сы́ром сто́ит недо́рого.","Bánh mì phô mai giá không đắt."],
-[3,"пиро́жное","danh từ, giống trung","bánh ngọt nhỏ","и đọc ngắn; đuôi -ое đọc yếu: [пиро́жнəйə].","На десе́рт я хочу́ пиро́жное.","Tráng miệng tôi muốn ăn bánh ngọt."],
-[3,"вку́сно","trạng từ","ngon","в trước к đọc như ф; о cuối đọc yếu.","Здесь о́чень вку́сно!","Ở đây đồ ăn rất ngon!"],
-[3,"счёт","danh từ, giống đực","hóa đơn","сч đọc như щ: [щёт].","Принеси́те счёт, пожа́луйста.","Làm ơn tính tiền."],
+[2,"кафе́","danh từ, giống trung","quán cà phê","а đọc ngắn; ф cứng, đọc gần [кафэ́].","Мы сиди́м в ма́леньком кафе́.","Chúng tôi ngồi trong một quán cà phê nhỏ."],
+[2,"ко́фе","danh từ, giống đực","cà phê","о đọc rõ; е cuối đọc yếu.","Оди́н чёрный ко́фе, пожа́луйста.","Cho tôi một cà phê đen."],
+[2,"вода́","danh từ, giống cái","nước","о đọc như а: [вада́].","Мо́жно стака́н воды́?","Cho tôi xin cốc nước được không?"],
+[2,"молоко́","danh từ, giống trung","sữa","Chỉ о cuối đọc «ô»: [мəлако́].","Я пью ко́фе с молоко́м.","Tôi uống cà phê sữa."],
+[2,"са́хар","danh từ, giống đực","đường","а thứ hai đọc yếu: [са́хəр].","Мне чай без са́хара, пожа́луйста.","Cho tôi trà không đường."],
+[2,"меню́","danh từ, giống trung","thực đơn","е không nhấn đọc gần «i».","Принеси́те, пожа́луйста, меню́.","Làm ơn mang thực đơn cho tôi."],
+[2,"официа́нт","danh từ, giống đực","người phục vụ","о đầu đọc gần а; ци đọc như [цы].","Официа́нт принёс наш зака́з.","Phục vụ đã mang món chúng tôi gọi."],
+[2,"за́втрак","danh từ, giống đực","bữa sáng","в trước т đọc như ф: [за́фтрак].","Что у вас на за́втрак?","Bữa sáng ở đây có gì?"],
+[2,"обе́д","danh từ, giống đực","bữa trưa","о đọc gần а, д cuối đọc như т: [абе́т].","Обе́д начина́ется в двена́дцать.","Bữa trưa bắt đầu lúc 12 giờ."],
+[2,"у́жин","danh từ, giống đực","bữa tối","и sau ж đọc như ы: [у́жын].","Что пригото́вить на у́жин?","Bữa tối nấu món gì?"],
+[2,"сала́т","danh từ, giống đực","món salad","а đầu đọc ngắn hơn а có trọng âm.","Я возьму́ сала́т с помидо́рами.","Tôi lấy salad cà chua."],
+[2,"бутербро́д","danh từ, giống đực","bánh mì kẹp (lát)","те đọc cứng [тэ]; д cuối đọc như т.","Бутербро́д с сы́ром сто́ит недо́рого.","Bánh mì phô mai giá không đắt."],
+[2,"пиро́жное","danh từ, giống trung","bánh ngọt nhỏ","и đọc ngắn; đuôi -ое đọc yếu: [пиро́жнəйə].","На десе́рт я хочу́ пиро́жное.","Tráng miệng tôi muốn ăn bánh ngọt."],
+[2,"вку́сно","trạng từ","ngon","в trước к đọc như ф; о cuối đọc yếu.","Здесь о́чень вку́сно!","Ở đây đồ ăn rất ngon!"],
+[2,"счёт","danh từ, giống đực","hóa đơn","сч đọc như щ: [щёт].","Принеси́те счёт, пожа́луйста.","Làm ơn tính tiền."],
 [4, "у́тро", "danh từ, giống trung", "buổi sáng", "о cuối đọc nhẹ.", "У́тром я пью ко́фе.", "Buổi sáng tôi uống cà phê."],
 [4, "день", "danh từ, giống đực", "ban ngày, ngày", "Dấu mềm ь làm mềm н.", "Сего́дня тёплый день.", "Hôm nay là một ngày ấm áp."],
 [4, "ве́чер", "danh từ, giống đực", "buổi tối", "е thứ hai không nhấn đọc nhẹ.", "Ве́чером мы отдыха́ем до́ма.", "Buổi tối chúng tôi nghỉ ngơi ở nhà."],
@@ -111,56 +114,56 @@ const CARDS=[
 [4, "сейча́с", "trạng từ", "bây giờ, ngay lúc này", "е không nhấn đọc nhẹ gần и.", "Сейча́с во́семь часо́в.", "Bây giờ là tám giờ."],
 [4, "ра́но", "trạng từ", "sớm", "о cuối không nhấn đọc gần а.", "Я встаю́ о́чень ра́но.", "Tôi dậy rất sớm."],
 [4, "по́здно", "trạng từ", "muộn, trễ", "Chữ д câm, đọc gần như [по́зно].", "Не ложи́сь сли́шком по́здно.", "Đừng đi ngủ quá muộn."],
-[4, "просыпа́ться", "động từ, НСВ", "thức dậy", "о không nhấn đọc gần а.", "Он просыпа́ется в семь часо́в.", "Anh ấy thức dậy lúc bảy giờ."],
-[4, "за́втракать", "động từ, НСВ", "ăn sáng", "Trọng âm giữ ở âm đầu за́в-.", "Мы за́втракаем вме́сте.", "Chúng tôi ăn sáng cùng nhau."],
-[4, "обе́дать", "động từ, НСВ", "ăn trưa", "о đầu không nhấn đọc gần а.", "Я обе́даю в час дня.", "Tôi ăn trưa lúc một giờ chiều."],
-[4, "у́жинать", "động từ, НСВ", "ăn tối", "Trọng âm ở đầu у́-, а cuối đọc nhẹ.", "Семья́ у́жинает в во́семь.", "Gia đình ăn tối lúc tám giờ."],
-[4, "отдыха́ть", "động từ, НСВ", "nghỉ ngơi", "о đầu không nhấn đọc gần а.", "В суббо́ту я отдыха́ю.", "Vào thứ Bảy tôi nghỉ ngơi."],
-[5, "семья́", "danh từ, giống cái", "gia đình", "е không nhấn đọc nhẹ.", "У меня́ больша́я семья́.", "Tôi có một gia đình lớn."],
-[5, "ма́ма", "danh từ, giống cái", "mẹ", "а cuối không nhấn đọc ngắn.", "Ма́ма гото́вит у́жин.", "Mẹ đang nấu bữa tối."],
-[5, "па́па", "danh từ, giống đực", "bố", "Đuôi -а nhưng là giống đực.", "Мой па́па рабо́тает врачо́м.", "Bố tôi làm bác sĩ."],
-[5, "роди́тели", "danh từ, số nhiều", "bố mẹ, phụ huynh", "о không nhấn đọc gần а.", "Роди́тели живу́т в Хано́е.", "Bố mẹ sống ở Hà Nội."],
-[5, "брат", "danh từ, giống đực", "anh trai, em trai", "Một âm tiết, đọc rõ.", "Ста́рший брат у́чится в университе́те.", "Anh trai học đại học."],
-[5, "сестра́", "danh từ, giống cái", "chị gái, em gái", "е không nhấn đọc nhẹ gần и.", "Моя́ мла́дшая сестра́ лю́бит му́зыку.", "Em gái tôi thích âm nhạc."],
-[5, "ба́бушка", "danh từ, giống cái", "bà", "Trọng âm ở âm đầu ба́-.", "Ба́бушка печёт вку́сный пиро́г.", "Bà nướng bánh ngon."],
-[5, "де́душка", "danh từ, giống đực", "ông", "Đuôi -а nhưng là giống đực.", "Де́душка чита́ет газе́ту.", "Ông đang đọc báo."],
-[5, "друг", "danh từ, giống đực", "bạn thân (nam)", "г cuối đọc gần thành к.", "Э́то мой лу́чший друг.", "Đây là bạn thân nhất của tôi."],
-[5, "подру́га", "danh từ, giống cái", "bạn thân (nữ)", "о không nhấn đọc gần а.", "Подру́га звони́т мне ка́ждый ве́чер.", "Bạn gái thân gọi cho tôi mỗi tối."],
-[5, "сосе́д", "danh từ, giống đực", "hàng xóm (nam)", "о không nhấn đọc gần а, д cuối gần т.", "Наш сосе́д о́чень до́брый.", "Hàng xóm của chúng tôi rất tốt bụng."],
-[5, "колле́га", "danh từ, giống chung", "đồng nghiệp", "о không nhấn đọc gần а.", "Колле́га помо́г мне с зада́чей.", "Đồng nghiệp đã giúp tôi làm bài/việc."],
-[5, "знако́мый", "tính từ / danh từ", "người quen", "а trước trọng âm đọc ngắn; о có trọng âm đọc rõ «ô».", "Мы встре́тили ста́рого знако́мого.", "Chúng tôi gặp một người quen cũ."],
-[5, "встреча́ться", "động từ, НСВ", "gặp gỡ", "е không nhấn đọc nhẹ.", "Мы встреча́емся в кафе́.", "Chúng tôi gặp nhau ở quán cà phê."],
-[5, "помога́ть", "động từ, НСВ", "giúp đỡ (+ Cách 3)", "Hai chữ о đầu đọc gần а.", "Он всегда́ помога́ет друзья́м.", "Anh ấy luôn giúp đỡ bạn bè."],
-[6, "пого́да", "danh từ, giống cái", "thời tiết", "о đầu không nhấn đọc gần а.", "Сего́дня хоро́шая пого́да.", "Hôm nay thời tiết đẹp."],
-[6, "весна́", "danh từ, giống cái", "mùa xuân", "е không nhấn đọc nhẹ gần и.", "Весно́й цвету́т дере́вья.", "Vào mùa xuân cây cối nở hoa."],
-[6, "ле́то", "danh từ, giống trung", "mùa hè", "о cuối không nhấn đọc nhẹ.", "Ле́том мы е́здим на мо́ре.", "Vào mùa hè chúng tôi đi biển."],
-[6, "о́сень", "danh từ, giống cái", "mùa thu", "Dấu mềm ь làm mềm н cuối.", "О́сенью ча́сто идёт дождь.", "Vào mùa thu trời hay mưa."],
-[6, "зима́", "danh từ, giống cái", "mùa đông", "Trọng âm ở âm cuối -ма́.", "Зимо́й в Москве́ мно́го сне́га.", "Vào mùa đông ở Moskva có nhiều tuyết."],
-[6, "со́лнце", "danh từ, giống trung", "mặt trời", "Chữ л câm, đọc gần như [со́нце].", "Я́рко све́тит со́лнце.", "Mặt trời chiếu sáng rực rỡ."],
-[6, "дождь", "danh từ, giống đực", "cơn mưa", "Dấu mềm ь cuối, đọc nhẹ âm cuối.", "На у́лице си́льный дождь.", "Ngoài trời đang mưa to."],
-[6, "снег", "danh từ, giống đực", "tuyết", "г cuối vô thanh hóa gần thành к.", "У́тром вы́пал пе́рвый снег.", "Buổi sáng tuyết đầu mùa đã rơi."],
-[6, "ве́тер", "danh từ, giống đực", "gió", "е thứ hai không nhấn đọc nhẹ.", "Сего́дня ду́ет холо́дный ве́тер.", "Hôm nay có gió lạnh thổi."],
-[6, "о́блако", "danh từ, giống trung", "đám mây", "а và о cuối không nhấn đọc nhẹ.", "На не́бе бе́лое о́блако.", "Trên bầu trời có một đám mây trắng."],
-[6, "тепло́", "trạng từ", "ấm áp", "е không nhấn đọc nhẹ, nhấn ở -ло́.", "В ма́е уже́ о́чень тепло́.", "Vào tháng Năm trời đã rất ấm."],
-[6, "хо́лодно", "trạng từ", "lạnh", "Hai chữ о sau không nhấn đọc nhẹ.", "Ве́чером ста́ло хо́лодно.", "Buổi tối trời trở nên lạnh."],
-[6, "жа́рко", "trạng từ", "nóng bức", "о cuối không nhấn đọc gần а.", "В ию́ле здесь о́чень жа́рко.", "Vào tháng Bảy ở đây rất nóng."],
-[6, "прохла́дно", "trạng từ", "mát mẻ", "о đầu và cuối không nhấn đọc gần а.", "У́тром у мо́ря прохла́дно.", "Buổi sáng bên bờ biển mát mẻ."],
-[6, "све́тить", "động từ, НСВ", "chiếu sáng, tỏa sáng", "Trọng âm ở âm đầu све́-.", "Со́лнце све́тит весь день.", "Mặt trời chiếu sáng suốt cả ngày."],
-[7,"авто́бус","danh từ, giống đực","xe buýt","о có trọng âm; ở Cách 6 thêm -е.","Я е́ду в университе́т на авто́бусе.","Tôi đi đến trường đại học bằng xe buýt."],
-[7,"ста́нция","danh từ, giống cái","ga tàu điện ngầm","Trọng âm ở âm đầu ста́-; ở Cách 6 đổi -ия thành -ии (на ста́нции).","Мы встреча́емся на ста́нции метро́.","Chúng tôi gặp nhau ở ga tàu điện ngầm."],
-[7,"маши́на","danh từ, giống cái","ô tô","ши đọc cứng gần như шы.","Па́па е́дет на рабо́ту на маши́не.","Bố đi làm bằng ô tô."],
-[7,"по́езд","danh từ, giống đực","tàu hỏa","д cuối vô thanh hóa gần thành т.","По́езд идёт в Москву́.","Chuyến tàu đang đi tới Moskva."],
-[7,"самолёт","danh từ, giống đực","máy bay","Chữ ё luôn mang trọng âm.","Ле́том мы лети́м на самолёте.","Mùa hè chúng tôi bay bằng máy bay."],
-[7,"трамва́й","danh từ, giống đực","tàu điện mặt đất","Ở Cách 6 bỏ -й thêm -е.","Ста́рый трамва́й идёт ме́дленно.","Chiếc tàu điện cũ chạy chậm."],
-[7,"такси́","danh từ, giống trung","taxi","Từ mượn, giữ nguyên không đổi đuôi.","Ве́чером мы е́дем домо́й на такси́.","Buổi tối chúng tôi về nhà bằng taxi."],
-[7,"велосипе́д","danh từ, giống đực","xe đạp","д cuối đọc gần thành т.","В суббо́ту я ката́юсь на велосипе́де.","Vào thứ Bảy tôi đạp xe."],
-[7,"остано́вка","danh từ, giống cái","trạm dừng xe buýt","о đầu không nhấn đọc gần а.","Остано́вка нахо́дится ря́дом.","Trạm dừng nằm ngay gần đây."],
-[7,"вокза́л","danh từ, giống đực","nhà ga tàu hỏa","о không nhấn đọc gần а.","Мы идём на вокза́л.","Chúng tôi đang đi ra nhà ga."],
-[7,"аэропо́рт","danh từ, giống đực","sân bay","Trọng âm ở âm cuối -по́рт.","У́тром они́ е́дут в аэропо́рт.","Buổi sáng họ đi ra sân bay."],
-[7,"у́лица","danh từ, giống cái","đường phố","Trọng âm ở âm đầu у́-; ở Cách 4 đổi -а thành -у (на у́лицу).","Я иду́ на у́лицу.","Tôi đi ra ngoài đường."],
-[7,"доро́га","danh từ, giống cái","con đường","о đầu không nhấn đọc gần а.","Э́то широ́кая доро́га.","Đây là một con đường rộng."],
-[7,"ка́рта","danh từ, giống cái","bản đồ, thẻ","Trọng âm ở âm đầu ка́-.","У меня́ есть ка́рта го́рода.","Tôi có bản đồ thành phố."],
-[7,"пешко́м","trạng từ","đi bộ","е không nhấn đọc nhẹ, nhấn ở -ко́м.","В шко́лу я хожу́ пешко́м.","Tôi đi bộ tới trường."]];
+[1, "просыпа́ться", "động từ, НСВ", "thức dậy", "о không nhấn đọc gần а.", "Он просыпа́ется в семь часо́в.", "Anh ấy thức dậy lúc bảy giờ."],
+[1, "за́втракать", "động từ, НСВ", "ăn sáng", "Trọng âm giữ ở âm đầu за́в-.", "Мы за́втракаем вме́сте.", "Chúng tôi ăn sáng cùng nhau."],
+[1, "обе́дать", "động từ, НСВ", "ăn trưa", "о đầu không nhấn đọc gần а.", "Я обе́даю в час дня.", "Tôi ăn trưa lúc một giờ chiều."],
+[1, "у́жинать", "động từ, НСВ", "ăn tối", "Trọng âm ở đầu у́-, а cuối đọc nhẹ.", "Семья́ у́жинает в во́семь.", "Gia đình ăn tối lúc tám giờ."],
+[1, "отдыха́ть", "động từ, НСВ", "nghỉ ngơi", "о đầu không nhấn đọc gần а.", "В суббо́ту я отдыха́ю.", "Vào thứ Bảy tôi nghỉ ngơi."],
+[1, "семья́", "danh từ, giống cái", "gia đình", "е không nhấn đọc nhẹ.", "У меня́ больша́я семья́.", "Tôi có một gia đình lớn."],
+[1, "ма́ма", "danh từ, giống cái", "mẹ", "а cuối không nhấn đọc ngắn.", "Ма́ма гото́вит у́жин.", "Mẹ đang nấu bữa tối."],
+[1, "па́па", "danh từ, giống đực", "bố", "Đuôi -а nhưng là giống đực.", "Мой па́па рабо́тает врачо́м.", "Bố tôi làm bác sĩ."],
+[1, "роди́тели", "danh từ, số nhiều", "bố mẹ, phụ huynh", "о không nhấn đọc gần а.", "Роди́тели живу́т в Хано́е.", "Bố mẹ sống ở Hà Nội."],
+[1, "брат", "danh từ, giống đực", "anh trai, em trai", "Một âm tiết, đọc rõ.", "Ста́рший брат у́чится в университе́те.", "Anh trai học đại học."],
+[1, "сестра́", "danh từ, giống cái", "chị gái, em gái", "е không nhấn đọc nhẹ gần и.", "Моя́ мла́дшая сестра́ лю́бит му́зыку.", "Em gái tôi thích âm nhạc."],
+[1, "ба́бушка", "danh từ, giống cái", "bà", "Trọng âm ở âm đầu ба́-.", "Ба́бушка печёт вку́сный пиро́г.", "Bà nướng bánh ngon."],
+[1, "де́душка", "danh từ, giống đực", "ông", "Đuôi -а nhưng là giống đực.", "Де́душка чита́ет газе́ту.", "Ông đang đọc báo."],
+[1, "друг", "danh từ, giống đực", "bạn thân (nam)", "г cuối đọc gần thành к.", "Э́то мой лу́чший друг.", "Đây là bạn thân nhất của tôi."],
+[1, "подру́га", "danh từ, giống cái", "bạn thân (nữ)", "о không nhấn đọc gần а.", "Подру́га звони́т мне ка́ждый ве́чер.", "Bạn gái thân gọi cho tôi mỗi tối."],
+[1, "сосе́д", "danh từ, giống đực", "hàng xóm (nam)", "о không nhấn đọc gần а, д cuối gần т.", "Наш сосе́д о́чень до́брый.", "Hàng xóm của chúng tôi rất tốt bụng."],
+[1, "колле́га", "danh từ, giống chung", "đồng nghiệp", "о không nhấn đọc gần а.", "Колле́га помо́г мне с зада́чей.", "Đồng nghiệp đã giúp tôi làm bài/việc."],
+[1, "знако́мый", "tính từ / danh từ", "người quen", "а trước trọng âm đọc ngắn; о có trọng âm đọc rõ «ô».", "Мы встре́тили ста́рого знако́мого.", "Chúng tôi gặp một người quen cũ."],
+[1, "встреча́ться", "động từ, НСВ", "gặp gỡ", "е không nhấn đọc nhẹ.", "Мы встреча́емся в кафе́.", "Chúng tôi gặp nhau ở quán cà phê."],
+[1, "помога́ть", "động từ, НСВ", "giúp đỡ (+ Cách 3)", "Hai chữ о đầu đọc gần а.", "Он всегда́ помога́ет друзья́м.", "Anh ấy luôn giúp đỡ bạn bè."],
+[4, "пого́да", "danh từ, giống cái", "thời tiết", "о đầu không nhấn đọc gần а.", "Сего́дня хоро́шая пого́да.", "Hôm nay thời tiết đẹp."],
+[4, "весна́", "danh từ, giống cái", "mùa xuân", "е không nhấn đọc nhẹ gần и.", "Весно́й цвету́т дере́вья.", "Vào mùa xuân cây cối nở hoa."],
+[4, "ле́то", "danh từ, giống trung", "mùa hè", "о cuối không nhấn đọc nhẹ.", "Ле́том мы е́здим на мо́ре.", "Vào mùa hè chúng tôi đi biển."],
+[4, "о́сень", "danh từ, giống cái", "mùa thu", "Dấu mềm ь làm mềm н cuối.", "О́сенью ча́сто идёт дождь.", "Vào mùa thu trời hay mưa."],
+[4, "зима́", "danh từ, giống cái", "mùa đông", "Trọng âm ở âm cuối -ма́.", "Зимо́й в Москве́ мно́го сне́га.", "Vào mùa đông ở Moskva có nhiều tuyết."],
+[4, "со́лнце", "danh từ, giống trung", "mặt trời", "Chữ л câm, đọc gần như [со́нце].", "Я́рко све́тит со́лнце.", "Mặt trời chiếu sáng rực rỡ."],
+[4, "дождь", "danh từ, giống đực", "cơn mưa", "Dấu mềm ь cuối, đọc nhẹ âm cuối.", "На у́лице си́льный дождь.", "Ngoài trời đang mưa to."],
+[4, "снег", "danh từ, giống đực", "tuyết", "г cuối vô thanh hóa gần thành к.", "У́тром вы́пал пе́рвый снег.", "Buổi sáng tuyết đầu mùa đã rơi."],
+[4, "ве́тер", "danh từ, giống đực", "gió", "е thứ hai không nhấn đọc nhẹ.", "Сего́дня ду́ет холо́дный ве́тер.", "Hôm nay có gió lạnh thổi."],
+[4, "о́блако", "danh từ, giống trung", "đám mây", "а và о cuối không nhấn đọc nhẹ.", "На не́бе бе́лое о́блако.", "Trên bầu trời có một đám mây trắng."],
+[4, "тепло́", "trạng từ", "ấm áp", "е không nhấn đọc nhẹ, nhấn ở -ло́.", "В ма́е уже́ о́чень тепло́.", "Vào tháng Năm trời đã rất ấm."],
+[4, "хо́лодно", "trạng từ", "lạnh", "Hai chữ о sau không nhấn đọc nhẹ.", "Ве́чером ста́ло хо́лодно.", "Buổi tối trời trở nên lạnh."],
+[4, "жа́рко", "trạng từ", "nóng bức", "о cuối không nhấn đọc gần а.", "В ию́ле здесь о́чень жа́рко.", "Vào tháng Bảy ở đây rất nóng."],
+[4, "прохла́дно", "trạng từ", "mát mẻ", "о đầu và cuối không nhấn đọc gần а.", "У́тром у мо́ря прохла́дно.", "Buổi sáng bên bờ biển mát mẻ."],
+[4, "све́тить", "động từ, НСВ", "chiếu sáng, tỏa sáng", "Trọng âm ở âm đầu све́-.", "Со́лнце све́тит весь день.", "Mặt trời chiếu sáng suốt cả ngày."],
+[3,"авто́бус","danh từ, giống đực","xe buýt","о có trọng âm; ở Cách 6 thêm -е.","Я е́ду в университе́т на авто́бусе.","Tôi đi đến trường đại học bằng xe buýt."],
+[3,"ста́нция","danh từ, giống cái","ga tàu điện ngầm","Trọng âm ở âm đầu ста́-; ở Cách 6 đổi -ия thành -ии (на ста́нции).","Мы встреча́емся на ста́нции метро́.","Chúng tôi gặp nhau ở ga tàu điện ngầm."],
+[3,"маши́на","danh từ, giống cái","ô tô","ши đọc cứng gần như шы.","Па́па е́дет на рабо́ту на маши́не.","Bố đi làm bằng ô tô."],
+[3,"по́езд","danh từ, giống đực","tàu hỏa","д cuối vô thanh hóa gần thành т.","По́езд идёт в Москву́.","Chuyến tàu đang đi tới Moskva."],
+[3,"самолёт","danh từ, giống đực","máy bay","Chữ ё luôn mang trọng âm.","Ле́том мы лети́м на самолёте.","Mùa hè chúng tôi bay bằng máy bay."],
+[3,"трамва́й","danh từ, giống đực","tàu điện mặt đất","Ở Cách 6 bỏ -й thêm -е.","Ста́рый трамва́й идёт ме́дленно.","Chiếc tàu điện cũ chạy chậm."],
+[3,"такси́","danh từ, giống trung","taxi","Từ mượn, giữ nguyên không đổi đuôi.","Ве́чером мы е́дем домо́й на такси́.","Buổi tối chúng tôi về nhà bằng taxi."],
+[3,"велосипе́д","danh từ, giống đực","xe đạp","д cuối đọc gần thành т.","В суббо́ту я ката́юсь на велосипе́де.","Vào thứ Bảy tôi đạp xe."],
+[3,"остано́вка","danh từ, giống cái","trạm dừng xe buýt","о đầu không nhấn đọc gần а.","Остано́вка нахо́дится ря́дом.","Trạm dừng nằm ngay gần đây."],
+[3,"вокза́л","danh từ, giống đực","nhà ga tàu hỏa","о không nhấn đọc gần а.","Мы идём на вокза́л.","Chúng tôi đang đi ra nhà ga."],
+[3,"аэропо́рт","danh từ, giống đực","sân bay","Trọng âm ở âm cuối -по́рт.","У́тром они́ е́дут в аэропо́рт.","Buổi sáng họ đi ra sân bay."],
+[3,"у́лица","danh từ, giống cái","đường phố","Trọng âm ở âm đầu у́-; ở Cách 4 đổi -а thành -у (на у́лицу).","Я иду́ на у́лицу.","Tôi đi ra ngoài đường."],
+[3,"доро́га","danh từ, giống cái","con đường","о đầu không nhấn đọc gần а.","Э́то широ́кая доро́га.","Đây là một con đường rộng."],
+[3,"ка́рта","danh từ, giống cái","bản đồ, thẻ","Trọng âm ở âm đầu ка́-.","У меня́ есть ка́рта го́рода.","Tôi có bản đồ thành phố."],
+[3,"пешко́м","trạng từ","đi bộ","е không nhấn đọc nhẹ, nhấn ở -ко́м.","В шко́лу я хожу́ пешко́м.","Tôi đi bộ tới trường."]];
 
 const CASES=[["Cách 1","Имени́тельный","кто? что?"],["Cách 2","Роди́тельный","кого́? чего́?"],["Cách 3","Да́тельный","кому́? чему́?"],["Cách 4","Вини́тельный","кого́? что?"],["Cách 5","Твори́тельный","кем? чем?"],["Cách 6","Предло́жный","о ком? о чём?"]];
 // [gốc, đuôi, ví dụ, nghĩa]
@@ -276,7 +279,8 @@ const PRON4=[
 [11,"Э́то мой брат. Ты зна́ешь ___? (anh ấy — ngôi он)",["его́","он","её","их"],"Đại từ gốc «он» sang Cách 4 đổi thành «его́» (chữ г đọc thành v, nghe gần như «ево́»).","Э́то мой брат. Ты зна́ешь его́?"],
 [11,"Где моя́ подру́га? Я не ви́жу ___. (cô ấy — ngôi она́)",["её","она́","его́","их"],"Đại từ gốc «она́» sang Cách 4 đổi thành «её» (chữ ё luôn mang trọng âm).","Где моя́ подру́га? Я не ви́жу её."],
 [11,"Учи́тель хорошо́ понима́ет ___. (chúng tôi — ngôi мы)",["нас","мы","вас","меня́"],"Đại từ gốc «мы» sang Cách 4 đổi thành «нас».","Учи́тель хорошо́ понима́ет нас."],
-[11,"Э́то на́ши друзья́. Мы ча́сто встреча́ем ___ в па́рке. (họ — ngôi они́)",["их","они́","нас","его́"],"Đại từ gốc «они́» sang Cách 4 đổi thành «их».","Э́то на́ши друзья́. Мы ча́сто встреча́ем их в па́рке."]];
+[11,"Э́то на́ши друзья́. Мы ча́сто встреча́ем ___ в па́рке. (họ — ngôi они́)",["их","они́","нас","его́"],"Đại từ gốc «они́» sang Cách 4 đổi thành «их».","Э́то на́ши друзья́. Мы ча́сто встреча́ем их в па́рке."],
+[11,"Извини́те, я пло́хо слы́шу ___. (ngài / các bạn — ngôi вы)",["вас","вы","нас","их"],"Đại từ gốc «вы» (Cách 1) sang Cách 4 đổi thành «вас».","Извини́те, я пло́хо слы́шу вас."]];
 // Phương tiện: [loại, câu hỏi, lựa chọn (đáp án đúng đứng đầu), giải thích, câu đầy đủ]
 const TRANS=[
 [12,"Я е́ду на ___. (авто́бус)",["авто́бусе","авто́бус","авто́бусы"],"«авто́бус» tận cùng phụ âm cứng: gắn thêm -е.","Я е́ду на авто́бусе."],
@@ -306,6 +310,9 @@ const Say=({t})=><span className="inline-flex gap-2 flex-wrap" onClick={e=>e.sto
  <button className="btn slow text-sm" onClick={()=>speak(t,0.7)} aria-label="Nghe chậm"><Snail size={16}/>0.7x</button></span>;
 
 function Cards({data,study}){
+ const [query,setQuery]=useState("");
+ const fold=x=>x.normalize("NFD").replace(/\u0301/g,"").normalize("NFC").toLowerCase().replace(/ё/g,"е");
+ const key=fold(query.trim()),found=key?CARDS.filter(x=>fold(x[1]).includes(key)||fold(x[3]).includes(key)):[];
  const [topic,setTopic]=useState(0),[flip,setFlip]=useState(false);
  const ids=t=>CARDS.map((c,i)=>i).filter(i=>t<0||CARDS[i][0]===t);
  const [mode,setMode]=useState("due");
@@ -316,7 +323,10 @@ function Cards({data,study}){
  const c=CARDS[queue[0]];
  return <div className="space-y-3">
   <div className="flex gap-2">{[["due","Cần ôn hôm nay"],["all","Tất cả thẻ"]].map(([m,t])=><button key={m} aria-pressed={mode===m} onClick={()=>pick(topic,m)} className={"btn text-sm flex-1 "+(mode===m?"sel":"")}>{t}</button>)}</div>
-  <div className="flex flex-wrap gap-2"><button onClick={()=>pick(-1)} className={"btn text-sm "+(topic<0?"sel":"")}>Tất cả</button>{TOPICS.map((t,i)=><button key={t} onClick={()=>pick(i)} className={"btn text-sm "+(i===topic?"sel":"")}>{t}</button>)}</div>
+  <div className="topics flex flex-nowrap gap-2 overflow-x-auto"><button onClick={()=>pick(-1)} className={"btn text-sm whitespace-nowrap shrink-0 "+(topic<0?"sel":"")}>Tất cả</button>{TOPICS.map((t,i)=><button key={t} onClick={()=>pick(i)} className={"btn text-sm whitespace-nowrap shrink-0 "+(i===topic?"sel":"")}>{t}</button>)}</div>
+  <input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder="Tìm từ Nga hoặc nghĩa tiếng Việt" aria-label="Tìm từ" className="box w-full px-3" style={{minHeight:44,fontSize:16}}/>
+  {key&&<div className="space-y-2"><p className="mute text-sm" aria-live="polite">{found.length?found.length+" kết quả"+(found.length>50?", hiện 50 đầu tiên":""):"Không tìm thấy từ nào."}</p>{found.slice(0,50).map(x=><div key={x[1]+x[3]} className="box p-3 space-y-2"><p><span className="ru text-xl">{x[1]}</span> <span className="mute text-sm">{x[2]}</span></p><p>{x[3]}</p><Say t={x[1]}/></div>)}<Rep where="Từ vựng > tìm kiếm" content={["Từ khóa: "+query,...found.slice(0,10).map(x=>x[1]+" - "+x[3])]}/></div>}
+  <div hidden={!!key} className="space-y-3">
   <p className="mute text-sm">Đã thuộc {ids(topic).filter(i=>data.learned.includes(i)).length}/{ids(topic).length} từ trong mục đang lọc. Còn {queue.length} thẻ trong phiên.</p>
   {!c?<div className="box p-8 text-center space-y-3"><p>{mode==="due"?"Không còn thẻ nào đến hạn trong mục này.":"Bạn đã ôn hết thẻ trong phiên này."}</p><button className="btn" onClick={()=>pick(topic,"all")}><RotateCcw size={16}/>Ôn lại cả mục này</button></div>:<>
   <div className="box p-6 min-h-[20rem] flex flex-col items-center justify-center text-center gap-4">
@@ -328,6 +338,7 @@ function Cards({data,study}){
   </div>
   {flip&&<div className="grid grid-cols-4 gap-2">{GRADES.map(([g,t,color])=><button key={g} className="btn flex-col !gap-0 !px-1" style={{color}} onClick={()=>rate(g)}><b>{t}</b><span className="text-xs mute">{g==="forgot"?"vài phút":schedule(data.srs[queue[0]],g).interval+" ngày"}</span></button>)}</div>}
   </>}
+  </div>
  </div>
 }
 
@@ -830,6 +841,36 @@ function Greeting(){
   <button type="button" className="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded-lg border" style={{borderColor:"var(--line)",color:"var(--blue)",background:"var(--card)"}} onClick={()=>speak(ru,1)} aria-label={"Nghe lời chào "+ru}><Volume2 size={16}/></button></div>
 }
 
+// Hội thoại nhập vai. Mỗi lượt: [câu nhân vật, nghĩa, [đáp|nghĩa|mức|phản hồi|nghĩa|giải thích] x3]; mức 0 tự nhiên, 1 hơi cứng, 2 sai sắc thái
+const SCENES=[
+["Ở quán cà phê","Nhân viên",[
+["Здра́вствуйте! Что вы хоти́те заказа́ть?","Xin chào! Anh/chị muốn gọi gì?",["Мо́жно мне ко́фе с молоко́м, пожа́луйста?|Cho tôi cà phê sữa được không ạ?|0|Коне́чно!|Tất nhiên!|«Мо́жно мне…, пожа́луйста?» là cách gọi đồ lịch sự.","Я хочу́ ко́фе с молоко́м.|Tôi muốn cà phê sữa.|1|Хорошо́.|Được.|Đúng ngữ pháp nhưng «я хочу́» nghe thẳng, nên thêm пожа́луйста.","Приве́т! Дай мне ко́фе.|Chào! Đưa cà phê đây.|2|Здра́вствуйте… Хорошо́.|Xin chào… Được.|«Приве́т», «дай» là kiểu ты, không dùng với nhân viên lạ."]],
+["Что́-нибудь ещё?","Gọi thêm gì không ạ?",["Да, пирожо́к, пожа́луйста.|Vâng, thêm một bánh nhân ạ.|0|Отли́чно!|Tuyệt!|Ngắn gọn, lịch sự. Lưu ý: «пирожо́к» là bánh nhân nhỏ, khác «пиро́жное» (bánh ngọt nhỏ trong mục Từ vựng).","Да, я жела́ю получи́ть пирожо́к.|Vâng, tôi mong được nhận bánh.|1|Хорошо́.|Được.|«Жела́ю получи́ть» quá trang trọng ở quán. Lưu ý: «пирожо́к» là bánh nhân nhỏ, khác «пиро́жное» (bánh ngọt nhỏ trong mục Từ vựng).","Да, дава́й пирожо́к.|Ừ, đưa cái bánh đi.|2|Пирожо́к… хорошо́.|Bánh… được.|«Дава́й» là dạng ты. Với вы: «да́йте». Lưu ý: «пирожо́к» là bánh nhân nhỏ, khác «пиро́жное» (bánh ngọt nhỏ trong mục Từ vựng)."]],
+["Вам нра́вится на́ше кафе́?","Anh/chị thích quán chúng tôi không?",["Да, о́чень! Здесь ую́тно.|Có, rất thích! Ở đây ấm cúng.|0|Спаси́бо, о́чень прия́тно!|Cảm ơn, vui quá!|Khen thêm một ý, rất tự nhiên.","Да, мне нра́вится ва́ше кафе́.|Vâng, tôi thích quán của anh/chị.|1|Спаси́бо.|Cảm ơn.|Đúng nhưng lặp nguyên câu hỏi, như bài tập.","Да, а тебе́?|Ừ, còn bạn?|2|Мне? Я здесь рабо́таю.|Tôi á? Tôi làm ở đây mà.|«Тебе́» là ты, phải dùng «вам»."]],
+["С вас три́ста рубле́й.","Của anh/chị 300 rúp.",["Мо́жно ка́ртой?|Trả bằng thẻ được không ạ?|0|Да, коне́чно.|Vâng, tất nhiên.|Câu hỏi chuẩn khi thanh toán.","Я бу́ду плати́ть при по́мощи ка́рты.|Tôi sẽ trả bằng phương tiện thẻ.|1|Хорошо́, ка́ртой.|Vâng, bằng thẻ.|«При по́мощи» dài và sách vở.","На, держи́.|Này, cầm lấy.|2|Э… спаси́бо.|Ờ… cảm ơn.|«На, держи́» chỉ dùng rất thân mật."]],
+["Спаси́бо! Хоро́шего дня!","Cảm ơn! Chúc một ngày tốt lành!",["Спаси́бо, и вам то́же!|Cảm ơn, anh/chị cũng vậy!|0|До свида́ния!|Tạm biệt!|Đáp lại lời chúc đúng kiểu вы.","До свида́ния.|Tạm biệt.|1|До свида́ния!|Tạm biệt!|Không sai nhưng bỏ qua lời chúc.","Пока́, и тебе́!|Bái, bạn cũng thế!|2|Э… до свида́ния.|Ờ… tạm biệt.|«Пока́», «тебе́» chỉ dùng với người thân quen."]]]],
+["Làm quen trên phố","А́нна",[
+["Здра́вствуйте! Вы что́-то и́щете?","Xin chào! Anh/chị đang tìm gì à?",["Да, извини́те, где ста́нция метро́?|Vâng, xin lỗi, ga tàu điện ngầm ở đâu ạ?|0|Ря́дом, я покажу́.|Gần đây, tôi chỉ cho.|«Извини́те» mở lời rất lịch sự.","Скажи́те, где метро́.|Hãy nói tàu điện ngầm ở đâu.|1|Метро́ ря́дом.|Ga ở gần đây.|Đúng вы nhưng thiếu «пожа́луйста», nghe như yêu cầu.","Приве́т! Где тут метро́, зна́ешь?|Chào! Tàu điện ngầm đâu, biết không?|2|Э… ря́дом.|Ờ… gần đây.|Dùng ты với người lạ là suồng sã."]],
+["Вы пе́рвый раз в на́шем го́роде?","Lần đầu anh/chị đến thành phố này à?",["Да, пе́рвый раз. Я из Вьетна́ма.|Vâng, lần đầu. Tôi từ Việt Nam.|0|Как интере́сно!|Thú vị quá!|Trả lời và chia sẻ thêm, giúp nối chuyện.","Да, я явля́юсь тури́стом из Вьетна́ма.|Vâng, tôi là du khách đến từ Việt Nam.|1|Поня́тно.|Tôi hiểu.|«Явля́юсь» là văn hành chính.","Да. А ты отку́да?|Ừ. Còn bạn từ đâu?|2|Я отсю́да.|Tôi người ở đây.|Cần «А вы отку́да?»."]],
+["Меня́ зову́т А́нна. А вас?","Tôi tên Anna. Còn anh/chị?",["О́чень прия́тно! Меня́ зову́т Минь.|Rất vui được gặp! Tôi tên Minh.|0|О́чень прия́тно, Минь!|Rất vui, Minh!|Công thức làm quen chuẩn.","Моё и́мя — Минь.|Tên của tôi là Minh.|1|Прия́тно познако́миться.|Hân hạnh.|Hiểu được nhưng giống dịch từng chữ.","Я Минь. А тебя́ как?|Tớ là Minh. Cậu tên gì?|2|Я уже́ сказа́ла: А́нна.|Tôi nói rồi: Anna.|Nhầm ты, lại hỏi điều cô ấy vừa nói."]],
+["Как вам наш го́род?","Anh/chị thấy thành phố thế nào?",["Мне о́чень нра́вится! Здесь краси́во.|Tôi rất thích! Ở đây đẹp.|0|Я ра́да!|Tôi mừng quá!|Cảm xúc rõ, tự nhiên.","Го́род явля́ется краси́вым.|Thành phố là đẹp.|1|Спаси́бо.|Cảm ơn.|Đúng nhưng như sách giáo khoa.","Норма́льно. А тебе́?|Cũng thường. Còn bạn?|2|Я здесь живу́…|Tôi sống ở đây mà…|«Норма́льно» hơi hờ hững, «тебе́» sai sắc thái."]],
+["Мне пора́. Всего́ до́брого!","Tôi phải đi rồi. Chúc mọi điều tốt lành!",["Спаси́бо за по́мощь! До свида́ния!|Cảm ơn đã giúp! Tạm biệt!|0|Уда́чи!|Chúc may mắn!|Cảm ơn rồi chào, trọn vẹn.","До свида́ния.|Tạm biệt.|1|До свида́ния.|Tạm biệt.|Lịch sự nhưng hơi cụt.","Дава́й, пока́!|Thôi, bái nhé!|2|Э… пока́.|Ờ… chào.|Kiểu chào bạn bè, không hợp người mới quen."]]]]];
+const LV=[["Tự nhiên","var(--ok)"],["Hơi cứng","var(--ink)"],["Chưa đúng sắc thái","var(--red)"]];
+function RolePlay(){
+ const [s,setS]=useState(0),[adv,setAdv]=useState(false),[at,setAt]=useState(0),[sel,setSel]=useState(null),[good,setGood]=useState(0),[run,setRun]=useState(0);
+ const order=useMemo(()=>SCENES[s][2].map(t=>mix(t[2])),[s,run]);
+ const [name,who,turns]=SCENES[s],end=at>=turns.length,open=!adv||sel!==null,show=t=>open?t:t.replace(/\u0301/g,"");
+ const reset=n=>{setS(n);setAt(0);setSel(null);setGood(0);setRun(r=>r+1)};
+ const Btn=(on,label,go)=><button key={label} type="button" className={"btn text-sm"+(on?" sel":"")} aria-pressed={on} onClick={go}>{label}</button>;
+ const head=<><div className="grid grid-cols-2 gap-2">{Btn(!adv,"Thường",()=>setAdv(false))}{Btn(adv,"Nâng cao",()=>setAdv(true))}</div><div className="grid grid-cols-2 gap-2">{SCENES.map((x,i)=>Btn(s===i,x[0],()=>reset(i)))}</div></>;
+ if(end)return <div className="space-y-3">{head}<div className="box p-4 space-y-3 text-center"><p>Xong! Bạn chọn câu tự nhiên {good}/{turns.length} lượt.</p>{Btn(false,"Làm lại",()=>reset(s))}</div></div>;
+ const [line,vi]=turns[at],opts=order[at].map(o=>o.split("|")),pick=sel===null?null:opts[sel];
+ return <div className="space-y-3">{head}
+  <div className="box p-4 space-y-2"><p className="mute text-sm">{who} · Lượt {at+1}/{turns.length}</p><p className="ru text-xl">{show(line)}</p>{open&&<p className="mute text-sm">{vi}</p>}<Say key={s+"-"+at} t={line}/></div>
+  {opts.map((o,i)=><button key={i} type="button" disabled={sel!==null} className={"btn w-full"+(sel===i?" sel":"")} style={{flexDirection:"column"}} onClick={()=>{setSel(i);if(o[2]==="0")setGood(g=>g+1)}}><span className="ru text-lg">{show(o[0])}</span>{open&&<span className="mute text-sm">{o[1]}</span>}</button>)}
+  {pick&&<div className="box p-4 space-y-2" aria-live="polite"><p className="font-bold" style={{color:LV[pick[2]][1]}}>{LV[pick[2]][0]}</p><p className="text-sm">{pick[5]}</p><p className="ru text-lg">{who}: {pick[3]}</p><p className="mute text-sm">{pick[4]}</p><Say t={pick[3]}/><div>{Btn(false,at+1<turns.length?"Lượt tiếp":"Xem kết quả",()=>{setAt(at+1);setSel(null)})}</div></div>}
+  <div className="text-right"><Rep where={"Nhập vai > "+name+" > lượt "+(at+1)} content={["Câu: "+line+" - "+vi,...opts.map(o=>"Lựa chọn: "+o[0]+" - "+o[1]),"Đã chọn: "+(pick?pick[0]:"(chưa chọn)")]}/></div></div>;
+}
 function App(){
  const [tab,setTab]=useState(0),[data,setData]=useState(load),[msg,setMsg]=useState(""),[rep,setRep]=useState(null),[backup,setBackup]=useState(false),[ver,setVer]=useState(0);
  const restore=b=>{let kept=true;try{localStorage.setItem(KEY,JSON.stringify(b.data))}catch(e){kept=false}applyTheme(b.theme);setData(b.data);setVer(v=>v+1);return kept};
@@ -850,11 +891,12 @@ function App(){
    <p className="text-xs mute">Sổ tay tiếng Nga · Vy Thảo Ngọc</p>
    <Greeting/></div>
    <div className="box px-3 py-2 space-y-2"><p className="text-sm flex flex-wrap gap-x-4 gap-y-1"><span className="inline-flex gap-1 items-center"><Flame size={16} color="var(--red)"/>Chuỗi {streak(data)} ngày</span><span>Đã thuộc {data.learned.length}/{CARDS.length} thẻ</span><span>{data.reviews} lượt ôn</span><span>Đến hạn hôm nay: {CARDS.filter((c,i)=>isDue(data,i)).length} thẻ</span></p><div className="bar" role="progressbar" aria-label="Số thẻ đã thuộc" aria-valuemin="0" aria-valuemax={CARDS.length} aria-valuenow={data.learned.length}><div style={{width:data.learned.length/CARDS.length*100+"%"}}/></div></div></header>
-  <nav className="tabs">{[["Từ vựng",Layers],["Ngữ pháp",Table2],["Luyện tập",PencilLine]].map(([t,I],i)=><button key={t} onClick={()=>setTab(i)} aria-current={tab===i?"page":undefined} className="tab text-sm"><I size={16}/>{t}</button>)}</nav>
+  <nav className="tabs">{[["Từ vựng",Layers],["Ngữ pháp",Table2],["Luyện tập",PencilLine],["Nhập vai",Mic]].map(([t,I],i)=><button key={t} onClick={()=>setTab(i)} aria-current={tab===i?"page":undefined} className="tab text-sm"><I size={16}/>{t}</button>)}</nav>
   {msg&&<div role="status" className="box p-3 text-sm flex justify-between gap-2"><span>{msg}</span><button onClick={()=>setMsg("")} aria-label="Đóng"><X size={16}/></button></div>}
   <div hidden={tab!==0}><Cards key={ver} data={data} study={study}/></div>
   <div hidden={tab!==1}><Grammar study={study}/></div>
   <div hidden={tab!==2}><Quiz study={study}/></div>
+  <div hidden={tab!==3}><RolePlay/></div>
  {rep&&<Report ctx={rep} close={()=>setRep(null)}/>}
  {backup&&<Backup data={data} restore={restore} close={()=>setBackup(false)}/>}
  </main>
